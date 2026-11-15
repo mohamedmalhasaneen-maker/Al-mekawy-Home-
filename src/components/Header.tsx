@@ -73,7 +73,7 @@ export default function Header({
             />
             <div className="text-right">
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-none font-display text-white print:text-[#0F172A] flex items-center gap-2">
-                Al-mekawy Home
+                Al-Mekawy Home
                 <span className="text-xs font-black bg-[#FACC15] text-[#0F172A] px-2 py-0.5 rounded-md">المكاوي هوم</span>
               </h1>
               <div className="flex flex-wrap items-center gap-2 mt-1.5">

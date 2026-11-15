@@ -92,7 +92,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="font-black text-sm text-white font-display tracking-tight truncate">
-                  Al-mekawy Home
+                  Al-Mekawy Home
                 </span>
                 <span className="text-[10px] font-black bg-[#FACC15] text-[#0F172A] px-1.5 py-0.2 rounded shrink-0">
                   المكاوي
