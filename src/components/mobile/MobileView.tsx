@@ -19,6 +19,7 @@ import { MobileSummaryBox } from './MobileSummaryBox';
 import DetailedQuoteView from '../DetailedQuoteView';
 import PricingTable from '../PricingTable';
 import Features from '../Features';
+import { SyncStatusSnapshot } from '../../pwa/syncEngine';
 
 interface MobileViewProps {
   customer: CustomerInfo;
@@ -48,6 +49,8 @@ interface MobileViewProps {
   handleSelectCustomer: (c: SavedCustomer) => void;
   handleSaveCustomerFromForm: () => Promise<void>;
   onDuplicateItem?: (item: CalculatedItem) => void;
+  syncStatus?: SyncStatusSnapshot;
+  onSyncNow?: () => void;
 }
 
 export const MobileView: React.FC<MobileViewProps> = ({
@@ -77,7 +80,9 @@ export const MobileView: React.FC<MobileViewProps> = ({
   formatCurrency,
   handleSelectCustomer,
   handleSaveCustomerFromForm,
-  onDuplicateItem
+  onDuplicateItem,
+  syncStatus,
+  onSyncNow,
 }) => {
   if (activeMainTab === 'quote') {
     return (
@@ -126,6 +131,8 @@ export const MobileView: React.FC<MobileViewProps> = ({
         onOpenDevSettings={onOpenDevSettings}
         onOpenQr={onOpenQr}
         onSaveQuoteAuto={handleSaveQuoteAuto}
+        syncStatus={syncStatus}
+        onSyncNow={onSyncNow}
       />
 
       {/* Main Container */}

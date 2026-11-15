@@ -2,20 +2,76 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Al-mekawy Home | المكاوي هوم</title>
-    <meta name="description" content="An interactive UPVC windows and doors pricing calculator for AL-MAKKAWY HOME." />
-    <meta property="og:title" content="Al-mekawy Home | المكاوي هوم" />
-    <meta property="og:description" content="An interactive UPVC windows and doors pricing calculator for AL-MAKKAWY HOME." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Al-Mekawy Home | المكاوي هوم</title>
+    <meta name="description" content="شركة المكاوي هوم متخصصة في توريد وتركيب شبابيك وأبواب وبلكونات UPVC بأفضل الخامات والتصميمات." />
+    <link rel="canonical" href="https://al-mekawy-home.vercel.app/" />
+
+    <!-- OpenGraph / Social Share Cards -->
+    <meta property="og:title" content="Al-Mekawy Home | المكاوي هوم" />
+    <meta property="og:description" content="شركة المكاوي هوم متخصصة في توريد وتركيب شبابيك وأبواب وبلكونات UPVC بأفضل الخامات والتصميمات." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://al-mekawy-home.vercel.app/" />
+    <meta property="og:image" content="https://al-mekawy-home.vercel.app/og-image.jpg" />
+    <meta property="og:locale" content="ar_EG" />
+    <meta property="og:site_name" content="Al-Mekawy Home" />
+
+    <!-- Twitter Cards -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Al-Mekawy Home | المكاوي هوم" />
+    <meta name="twitter:description" content="شركة المكاوي هوم متخصصة في توريد وتركيب شبابيك وأبواب وبلكونات UPVC بأفضل الخامات والتصميمات." />
+    <meta name="twitter:image" content="https://al-mekawy-home.vercel.app/og-image.jpg" />
+
+    <!-- Favicons & Touch Icons -->
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
     <meta name="google-site-verification" content="Q64R65UJ2_InKDzink7gozFlm1hRsgE5G5L-N2mVwcw" />
+    <meta name="theme-color" content="#0F172A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="المكاوي هوم" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@500;600;700&display=swap" rel="stylesheet" crossorigin="anonymous" />
-    <link rel="icon" type="image/png" href="./src/assets/images/almekawy_logo_1780823019540.png" />
+
+    <!-- Schema.org JSON-LD Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "LocalBusiness",
+        "name": "Al-Mekawy Home | المكاوي هوم",
+        "alternateName": "Al-Mekawy Home UPVC",
+        "url": "https://al-mekawy-home.vercel.app/",
+        "logo": "https://al-mekawy-home.vercel.app/pwa-512x512.png",
+        "image": "https://al-mekawy-home.vercel.app/og-image.jpg",
+        "description": "شركة المكاوي هوم متخصصة في توريد وتركيب شبابيك وأبواب وبلكونات UPVC بأفضل الخامات والتصميمات.",
+        "telephone": "+201141761261",
+        "priceRange": "$$",
+        "address": {
+          "@type": "PostalAddress",
+          "addressCountry": "EG"
+        },
+        "sameAs": [
+          "https://www.facebook.com/share/1Bfwi9XFow/",
+          "https://www.instagram.com/almekawy.home"
+        ]
+      }
+    </script>
+
+    <script>
+      window.__almekawyDeferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__almekawyDeferredInstallPrompt = e;
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

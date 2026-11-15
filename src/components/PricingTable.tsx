@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Layers, CheckCircle2, Sliders, ShieldCheck, ChevronDown, ChevronUp, BookOpen } from 'lucide-react';
+import { Layers, CheckCircle2, Sliders, ShieldCheck, ChevronDown, ChevronUp, BookOpen, Search, X } from 'lucide-react';
 import { Profile, Addon } from '../types';
 
 const formatCurrency = (value: number) => {
@@ -21,6 +21,21 @@ interface PricingTableProps {
 
 export default function PricingTable({ profiles, addons }: PricingTableProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredProfiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = Object.values(profiles);
+    if (!q) return list;
+    return list.filter((p) => p.name.toLowerCase().includes(q) || String(p.price).includes(q));
+  }, [profiles, searchQuery]);
+
+  const filteredAddons = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = Object.values(addons);
+    if (!q) return list;
+    return list.filter((a) => a.name.toLowerCase().includes(q) || String(a.price).includes(q));
+  }, [addons, searchQuery]);
 
   return (
     <motion.div 
@@ -68,6 +83,29 @@ export default function PricingTable({ profiles, addons }: PricingTableProps) {
             transition={{ duration: 0.3, ease: 'easeInOut' }}
             className="overflow-hidden border-t border-slate-150"
           >
+            <div className="px-4 sm:px-6 md:px-8 pt-4 pb-2 bg-white relative z-10">
+              <div className="relative">
+                <Search size={15} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="ابحث داخل القطاعات والإضافات (مثال: وينتك، بليسيه، دبل جلاس)..."
+                  className="w-full pr-10 pl-9 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:ring-2 focus:ring-[#FACC15] focus:border-[#0F172A] focus:bg-white outline-none transition-all"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    aria-label="مسح البحث"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="p-4 sm:p-6 md:p-8 pt-2 grid grid-cols-1 lg:grid-cols-2 gap-5 md:gap-8 relative z-10 bg-white">
               {/* Profiles Section */}
               <div className="bg-slate-50/50 rounded-xl sm:rounded-2xl border border-slate-100 p-3.5 sm:p-5 md:p-6">
@@ -80,20 +118,26 @@ export default function PricingTable({ profiles, addons }: PricingTableProps) {
                 </div>
                 
                 <div className="space-y-3">
-                  {Object.values(profiles).map((profile) => (
-                    <div 
-                      key={profile.id}
-                      className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-150 transition-all hover:shadow-md hover:border-[#FACC15]/30"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-2 h-2 rounded-full bg-[#0F172A]" />
-                        <h4 className="text-sm font-black text-[#0F172A]">{profile.name}</h4>
-                      </div>
-                      <div className="text-left font-mono font-black text-[#0F172A]">
-                        {formatCurrency(profile.price)}
-                      </div>
+                  {filteredProfiles.length === 0 ? (
+                    <div className="text-center py-6 text-xs font-bold text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
+                      لا توجد قطاعات مطابقة للبحث
                     </div>
-                  ))}
+                  ) : (
+                    filteredProfiles.map((profile) => (
+                      <div 
+                        key={profile.id}
+                        className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-150 transition-all hover:shadow-md hover:border-[#FACC15]/30"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-2 h-2 rounded-full bg-[#0F172A]" />
+                          <h4 className="text-sm font-black text-[#0F172A]">{profile.name}</h4>
+                        </div>
+                        <div className="text-left font-mono font-black text-[#0F172A]">
+                          {formatCurrency(profile.price)}
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
 
                 <div className="mt-4 flex items-start gap-2 bg-[#0F172A]/5 p-3 rounded-xl border border-[#0F172A]/10">
@@ -115,32 +159,38 @@ export default function PricingTable({ profiles, addons }: PricingTableProps) {
                 </div>
 
                 <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
-                  {Object.values(addons).map((addon) => (
-                    <div 
-                      key={addon.id}
-                      className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-150 transition-all hover:shadow-md hover:border-[#FACC15]/30"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <CheckCircle2 size={15} className="text-[#FACC15] shrink-0" />
-                        <h4 className="text-sm font-black text-[#0F172A]">{addon.name}</h4>
-                      </div>
-                      <div className="text-left shrink-0">
-                        <span className="text-sm font-black text-[#0F172A] font-mono leading-none">
-                          {addon.id === 'panda' ? (
-                            <span className="text-xs text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100 font-bold block">
-                              سعر المتر × 1.5
-                            </span>
-                          ) : addon.isFlat ? (
-                            <span className="text-xs text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-100 font-bold block">
-                              +{formatCurrency(addon.price)} / {addon.unit || 'قطعة'}
-                            </span>
-                          ) : (
-                            `${formatCurrency(addon.price)} / م²`
-                          )}
-                        </span>
-                      </div>
+                  {filteredAddons.length === 0 ? (
+                    <div className="text-center py-6 text-xs font-bold text-slate-400 bg-white rounded-xl border border-dashed border-slate-200">
+                      لا توجد إضافات مطابقة للبحث
                     </div>
-                  ))}
+                  ) : (
+                    filteredAddons.map((addon) => (
+                      <div 
+                        key={addon.id}
+                        className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-150 transition-all hover:shadow-md hover:border-[#FACC15]/30"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <CheckCircle2 size={15} className="text-[#FACC15] shrink-0" />
+                          <h4 className="text-sm font-black text-[#0F172A]">{addon.name}</h4>
+                        </div>
+                        <div className="text-left shrink-0">
+                          <span className="text-sm font-black text-[#0F172A] font-mono leading-none">
+                            {addon.id === 'panda' ? (
+                              <span className="text-xs text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100 font-bold block">
+                                سعر المتر × 1.5
+                              </span>
+                            ) : addon.isFlat ? (
+                              <span className="text-xs text-amber-600 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-100 font-bold block">
+                                +{formatCurrency(addon.price)} / {addon.unit || 'قطعة'}
+                              </span>
+                            ) : (
+                              `${formatCurrency(addon.price)} / م²`
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
 
                 <div className="mt-4 flex items-start gap-2 bg-yellow-50/70 p-3 rounded-xl border border-yellow-100">

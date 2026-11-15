@@ -3,6 +3,9 @@ import { Phone, MessageCircle, Facebook, Instagram, Settings, Sun, Moon, FileTex
 import { motion } from 'motion/react';
 import logoUrl from '../assets/images/almekawy_logo_1780823019540.png';
 import { ContactSelectModal } from './ContactSelectModal';
+import { ConnectionStatusBadge } from './pwa/ConnectionStatusBadge';
+import { PWAInstallButton } from './pwa/PWAInstallButton';
+import { SyncStatusSnapshot } from '../pwa/syncEngine';
 
 const TikTokIcon = ({ className = '', size = 14 }: { className?: string, size?: number }) => (
   <svg 
@@ -25,6 +28,8 @@ interface HeaderProps {
   onSaveQuoteAuto: () => void;
   customersCount?: number;
   onOpenCustomers?: () => void;
+  syncStatus?: SyncStatusSnapshot;
+  onSyncNow?: () => void;
 }
 
 export default function Header({ 
@@ -35,7 +40,9 @@ export default function Header({
   onOpenSavedQuotes,
   onSaveQuoteAuto,
   customersCount,
-  onOpenCustomers
+  onOpenCustomers,
+  syncStatus,
+  onSyncNow,
 }: HeaderProps) {
   const [justSaved, setJustSaved] = useState(false);
   const [contactModalType, setContactModalType] = useState<'phone' | 'whatsapp' | 'all' | null>(null);
@@ -69,7 +76,10 @@ export default function Header({
                 Al-mekawy Home
                 <span className="text-xs font-black bg-[#FACC15] text-[#0F172A] px-2 py-0.5 rounded-md">المكاوي هوم</span>
               </h1>
-              <p className="text-[#94A3B8] text-[10px] sm:text-xs mt-1.5 font-bold tracking-widest uppercase print:text-slate-500">UPVC WINDOWS & DOORS SOLUTIONS</p>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                <p className="text-[#94A3B8] text-[10px] sm:text-xs font-bold tracking-widest uppercase print:text-slate-500">UPVC WINDOWS & DOORS SOLUTIONS</p>
+                {syncStatus && <ConnectionStatusBadge syncStatus={syncStatus} onSyncNow={onSyncNow} />}
+              </div>
             </div>
           </motion.div>
           
@@ -150,6 +160,9 @@ export default function Header({
               <Images size={14} className="text-[#FACC15]" />
               <span>معرض الصور</span>
             </a>
+
+            {/* Install PWA Button */}
+            <PWAInstallButton variant="header" />
 
             {/* Developer Settings Trigger Button */}
             <button

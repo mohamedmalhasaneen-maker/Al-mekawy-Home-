@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Save, Trash2, FolderOpen, Calendar, User, FileText, Check, AlertCircle, RefreshCw, Cloud, Database } from 'lucide-react';
+import { X, Save, Trash2, FolderOpen, Calendar, User, FileText, Check, AlertCircle, RefreshCw, Cloud, Search, Clock } from 'lucide-react';
 import { SavedQuote } from '../types';
 
 interface SavedQuotesModalProps {
@@ -13,6 +13,8 @@ interface SavedQuotesModalProps {
   currentCustomerName: string;
   formatCurrency: (val: number) => string;
   onRefresh: () => void;
+  isOnline?: boolean;
+  queuedEntityIds?: string[];
 }
 
 export default function SavedQuotesModal({
@@ -25,12 +27,27 @@ export default function SavedQuotesModal({
   currentCustomerName,
   formatCurrency,
   onRefresh,
+  isOnline = true,
+  queuedEntityIds = [],
 }: SavedQuotesModalProps) {
   const [newQuoteName, setNewQuoteName] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showConfirmLoad, setShowConfirmLoad] = useState<string | null>(null);
   const [showConfirmDelete, setShowConfirmDelete] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const filteredQuotes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return savedQuotes;
+    return savedQuotes.filter((quote) => {
+      const matchName = quote.name.toLowerCase().includes(q);
+      const matchCust = (quote.customer?.name || '').toLowerCase().includes(q);
+      const matchPhone = (quote.customer?.phone || '').toLowerCase().includes(q);
+      const matchDate = (quote.date || '').toLowerCase().includes(q);
+      return matchName || matchCust || matchPhone || matchDate;
+    });
+  }, [savedQuotes, searchQuery]);
 
   // Set default name when customer name changes or modal opens
   useEffect(() => {
@@ -89,12 +106,12 @@ export default function SavedQuotesModal({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-black tracking-tight font-display text-white">إدارة عروض الأسعار المحفوظة</h3>
-                <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1">
+                <span className={`${isOnline ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border-amber-500/30'} border text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1`}>
                   <Cloud size={10} />
-                  <span>تخزين سحابي مباشر</span>
+                  <span>{isOnline ? 'تخزين سحابي + محلي' : 'تخزين محلي (Offline)'}</span>
                 </span>
               </div>
-              <p className="text-xs text-slate-300">يتم تخزين عروض الأسعار في قاعدة بيانات الموقع السحابية للاسترجاع الفوري من أي جهاز</p>
+              <p className="text-xs text-slate-300">يتم حفظ عروض الأسعار محلياً فوراً ومزامنتها تلقائياً مع السحابة</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -161,22 +178,42 @@ export default function SavedQuotesModal({
 
           {/* Section: List of Saved Quotes */}
           <div className="space-y-4">
-            <h4 className="text-slate-800 font-extrabold text-sm flex items-center gap-2">
-              <FolderOpen size={16} className="text-[#0F172A]" />
-              <span>العروض المحفوظة سابقاً ({savedQuotes.length})</span>
-            </h4>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h4 className="text-slate-800 font-extrabold text-sm flex items-center gap-2">
+                <FolderOpen size={16} className="text-[#0F172A]" />
+                <span>العروض المحفوظة سابقاً ({filteredQuotes.length})</span>
+              </h4>
 
-            {savedQuotes.length === 0 ? (
+              {savedQuotes.length > 0 && (
+                <div className="relative w-full sm:w-64">
+                  <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="ابحث بالعرض أو العميل أو الهاتف..."
+                    className="w-full pr-9 pl-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-800 focus:ring-2 focus:ring-[#FACC15] focus:border-[#0F172A] focus:bg-white outline-none transition-all"
+                  />
+                </div>
+              )}
+            </div>
+
+            {filteredQuotes.length === 0 ? (
               <div className="text-center py-10 border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/50">
                 <FileText size={40} className="mx-auto text-slate-300 mb-2.5" />
-                <p className="text-slate-500 font-extrabold text-sm">لا توجد عروض أسعار محفوظة حالياً</p>
-                <p className="text-slate-400 text-xs mt-1">قم بتسمية وحفظ العرض الحالي لسهولة الوصول إليه لاحقاً</p>
+                <p className="text-slate-500 font-extrabold text-sm">
+                  {searchQuery ? 'لا توجد عروض مطابقة لبحثك' : 'لا توجد عروض أسعار محفوظة حالياً'}
+                </p>
+                <p className="text-slate-400 text-xs mt-1">
+                  {searchQuery ? 'جرب البحث بكلمة أخرى أو امسح مربع البحث' : 'قم بتسمية وحفظ العرض الحالي لسهولة الوصول إليه لاحقاً'}
+                </p>
               </div>
             ) : (
               <div className="space-y-3.5">
                 <AnimatePresence mode="popLayout">
-                  {savedQuotes.map((quote) => {
+                  {filteredQuotes.map((quote) => {
                     const isConfirming = showConfirmLoad === quote.id;
+                    const isQueuedSync = queuedEntityIds.includes(quote.id);
 
                     return (
                       <motion.div
@@ -194,6 +231,12 @@ export default function SavedQuotesModal({
                               <Calendar size={11} />
                               {quote.date}
                             </span>
+                            {isQueuedSync && (
+                              <span className="text-[10px] bg-amber-100 text-amber-800 border border-amber-200 font-black px-2 py-0.5 rounded-lg flex items-center gap-1">
+                                <Clock size={10} />
+                                بانتظار المزامنة
+                              </span>
+                            )}
                           </div>
                           
                           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 font-bold">

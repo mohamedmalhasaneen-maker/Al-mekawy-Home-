@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Lock, ShieldAlert, Check, Coins, RefreshCw, Layers, Sliders } from 'lucide-react';
+import { X, Lock, ShieldAlert, Check, Coins, RefreshCw, Layers, Sliders, WifiOff } from 'lucide-react';
 import { Profile, Addon } from '../types';
 
 interface DevSettingsModalProps {
@@ -15,6 +15,7 @@ interface DevSettingsModalProps {
   addons: Record<string, Addon>;
   onSavePrices: (updatedProfiles: Record<string, Profile>, updatedAddons: Record<string, Addon>) => void;
   onResetPrices: () => void;
+  isOnline?: boolean;
 }
 
 export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
@@ -24,10 +25,13 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
   addons,
   onSavePrices,
   onResetPrices,
+  isOnline = true,
 }) => {
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [noticeMsg, setNoticeMsg] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
   const [activeTab, setActiveTab] = useState<'profiles' | 'addons'>('profiles');
 
   const [tempProfiles, setTempProfiles] = useState<Record<string, Profile>>({});
@@ -42,6 +46,8 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
       setIsAuthorized(false); // Always prompt for password on opening
       setPassword('');
       setErrorMsg('');
+      setNoticeMsg('');
+      setConfirmReset(false);
       setSaveSuccess(false);
       localStorage.removeItem('almekawy_dev_authorized');
     }
@@ -49,6 +55,10 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
 
   const handlePasswordSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setErrorMsg('حماية البيانات: العمليات الإدارية وتعديل أسعار المصنع متاحة عند الاتصال بالإنترنت فقط.');
+      return;
+    }
     if (password === '662006') {
       setIsAuthorized(true);
       setErrorMsg('');
@@ -89,16 +99,30 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
   };
 
   const handleSave = () => {
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setNoticeMsg('لا يمكن اعتماد تعديلات الأسعار الإدارية في وضع عدم الاتصال.');
+      return;
+    }
     onSavePrices(tempProfiles, tempAddons);
-    alert('تم حفظ الأسعار بنجاح!');
-    handleClose();
+    setSaveSuccess(true);
+    setNoticeMsg('تم حفظ الأسعار بنجاح!');
+    setTimeout(() => {
+      handleClose();
+    }, 600);
   };
 
   const handleReset = () => {
-    if (confirm('هل أنت متأكد من رغبتك في إعادة تعيين جميع الأسعار إلى القيمة الافتراضية؟')) {
-      onResetPrices();
-      handleClose();
+    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      setNoticeMsg('لا يمكن إعادة تعيين أسعار المصنع في وضع عدم الاتصال.');
+      return;
     }
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    onResetPrices();
+    setConfirmReset(false);
+    handleClose();
   };
 
   if (!isOpen) return null;
@@ -291,7 +315,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                             const itemType = typeSelect?.value;
 
                             if (!name) {
-                              alert('يرجى إدخال اسم صحيح');
+                              setNoticeMsg('يرجى إدخال اسم صحيح للقطاع أو الإضافة.');
                               return;
                             }
 
@@ -309,7 +333,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                             }
                             nameInput.value = '';
                             priceInput.value = '';
-                            alert(`تمت إضافة "${name}" بنجاح! اضغط على "حفظ جميع الأسعار" في الأسفل لتثبيتها.`);
+                            setNoticeMsg(`تمت إضافة "${name}"! اضغط على "حفظ جميع الأسعار" في الأسفل لتثبيتها.`);
                           }}
                           className="bg-[#0F172A] hover:bg-black text-[#FACC15] px-4 py-2.5 rounded-xl font-black text-xs shrink-0 cursor-pointer shadow-sm"
                         >
@@ -330,15 +354,14 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (confirm(`هل أنت متأكد من حذف القطاع "${p.name}"؟`)) {
-                                    setTempProfiles(prev => {
-                                      const copy = { ...prev };
-                                      delete copy[p.id];
-                                      return copy;
-                                    });
-                                  }
+                                  setTempProfiles(prev => {
+                                    const copy = { ...prev };
+                                    delete copy[p.id];
+                                    return copy;
+                                  });
+                                  setNoticeMsg(`تمت إزالة القطاع "${p.name}". اضغط حفظ لتثبيت التعديل.`);
                                 }}
-                                className="text-[10px] text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded-lg border border-red-200"
+                                className="text-[10px] text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded-lg border border-red-200 cursor-pointer"
                               >
                                 حذف
                               </button>
@@ -375,15 +398,14 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    if (confirm(`هل أنت متأكد من حذف الإضافة "${a.name}"؟`)) {
-                                      setTempAddons(prev => {
-                                        const copy = { ...prev };
-                                        delete copy[a.id];
-                                        return copy;
-                                      });
-                                    }
+                                    setTempAddons(prev => {
+                                      const copy = { ...prev };
+                                      delete copy[a.id];
+                                      return copy;
+                                    });
+                                    setNoticeMsg(`تمت إزالة الإضافة "${a.name}". اضغط حفظ لتثبيت التعديل.`);
                                   }}
-                                  className="text-[10px] text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded-lg border border-red-200"
+                                  className="text-[10px] text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2 py-0.5 rounded-lg border border-red-200 cursor-pointer"
                                 >
                                   حذف
                                 </button>
@@ -413,14 +435,24 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
 
         {/* Footer actions */}
         {isAuthorized && (
-          <div className="p-5 bg-slate-100 border-t border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-3">
-            <button
-              onClick={handleReset}
-              className="w-full sm:w-auto text-xs font-black text-slate-600 hover:text-[#0F172A] hover:bg-white px-4 py-3 rounded-xl border border-slate-200 hover:border-slate-350 transition flex items-center gap-2 justify-center cursor-pointer"
-            >
-              <RefreshCw size={14} />
-              <span>إعادة تعيين للإعدادات الافتراضية</span>
-            </button>
+          <div className="p-5 bg-slate-100 border-t border-slate-200 flex flex-col gap-3">
+            {(!isOnline || noticeMsg) && (
+              <div className={`text-xs font-black px-3 py-2 rounded-xl border flex items-center gap-2 ${
+                !isOnline ? 'bg-rose-50 text-rose-800 border-rose-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              }`}>
+                {!isOnline && <WifiOff size={14} className="shrink-0" />}
+                <span>{!isOnline ? 'وضع عدم الاتصال: لا يمكن تنفيذ التعديلات الإدارية إلا عند عودة الإنترنت.' : noticeMsg}</span>
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row justify-between items-center gap-3">
+              <button
+                onClick={handleReset}
+                disabled={!isOnline}
+                className="w-full sm:w-auto text-xs font-black text-slate-600 hover:text-[#0F172A] hover:bg-white px-4 py-3 rounded-xl border border-slate-200 hover:border-slate-350 transition flex items-center gap-2 justify-center cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw size={14} />
+                <span>{confirmReset ? 'اضغط مجدداً لتأكيد إعادة التعيين' : 'إعادة تعيين للإعدادات الافتراضية'}</span>
+              </button>
 
             <div className="flex gap-2 w-full sm:w-auto">
               <button
@@ -431,7 +463,8 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
               </button>
               <button
                 onClick={handleSave}
-                className="flex-1 sm:flex-none text-xs font-black bg-[#FACC15] hover:bg-[#E2B90F] text-[#0F172A] px-6 py-3 rounded-xl shadow transition duration-150 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                disabled={!isOnline}
+                className="flex-1 sm:flex-none text-xs font-black bg-[#FACC15] hover:bg-[#E2B90F] disabled:opacity-50 text-[#0F172A] px-6 py-3 rounded-xl shadow transition duration-150 flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 {saveSuccess ? (
                   <>
@@ -442,6 +475,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                   <span>حفظ جميع الأسعار</span>
                 )}
               </button>
+            </div>
             </div>
           </div>
         )}

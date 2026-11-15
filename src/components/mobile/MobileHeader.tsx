@@ -22,6 +22,9 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import logoUrl from '../../assets/images/almekawy_logo_1780823019540.png';
 import { ContactSelectModal } from '../ContactSelectModal';
+import { ConnectionStatusBadge } from '../pwa/ConnectionStatusBadge';
+import { PWAInstallButton } from '../pwa/PWAInstallButton';
+import { SyncStatusSnapshot } from '../../pwa/syncEngine';
 
 const TikTokIcon = ({ className = '', size = 14 }: { className?: string, size?: number }) => (
   <svg 
@@ -45,6 +48,8 @@ interface MobileHeaderProps {
   onOpenDevSettings: () => void;
   onOpenQr: () => void;
   onSaveQuoteAuto: () => void;
+  syncStatus?: SyncStatusSnapshot;
+  onSyncNow?: () => void;
 }
 
 export const MobileHeader: React.FC<MobileHeaderProps> = ({
@@ -56,7 +61,9 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   onOpenCustomers,
   onOpenDevSettings,
   onOpenQr,
-  onSaveQuoteAuto
+  onSaveQuoteAuto,
+  syncStatus,
+  onSyncNow,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -149,6 +156,14 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Slim PWA Status & Quick Install Bar */}
+        {syncStatus && (
+          <div className="mt-2 pt-2 border-t border-slate-800/90 flex items-center justify-between gap-2">
+            <ConnectionStatusBadge syncStatus={syncStatus} onSyncNow={onSyncNow} compact />
+            <PWAInstallButton variant="compact" />
+          </div>
+        )}
       </header>
 
       {/* Slide-Over Drawer Menu */}
@@ -217,6 +232,16 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                     )}
                   </button>
                 </div>
+
+                {/* PWA Status & Install inside Drawer */}
+                {syncStatus && (
+                  <div className="space-y-2">
+                    <div className="bg-slate-800/80 p-3 rounded-2xl border border-slate-700/60 flex items-center justify-between gap-2">
+                      <ConnectionStatusBadge syncStatus={syncStatus} onSyncNow={onSyncNow} />
+                    </div>
+                    <PWAInstallButton variant="drawer" />
+                  </div>
+                )}
 
                 {/* Quick App Actions */}
                 <div className="space-y-2 pt-1">

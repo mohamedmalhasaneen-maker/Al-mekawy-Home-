@@ -1,12 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MessageSquare, X, Send, Sparkles, MessageCircle, Phone, ArrowUp } from 'lucide-react';
+import { X, Send, Sparkles, WifiOff } from 'lucide-react';
+import { Addon, Profile } from '../types';
+import { PROFILES, ADDONS } from '../constants';
+import { getOfflineAiReply } from '../pwa/offlineAi';
 
 interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: Date;
+}
+
+interface AiMekawyChatProps {
+  isOnline?: boolean;
+  profiles?: Record<string, Profile>;
+  addons?: Record<string, Addon>;
 }
 
 const SUGGESTED_PROMPTS = [
@@ -18,7 +27,11 @@ const SUGGESTED_PROMPTS = [
 
 const INITIAL_WELCOME = "مرحباً بك يا فندم في المكاوي هوم! 🌟 أنا مساعدك الذكي *Ai El-mekawy*. يمكنني إجابتك على كافة استفساراتك حول قطاعات الـ UPVC، أنواع الزجاج الفاخرة، والأسعار. كيف يمكنني خدمتك اليوم؟";
 
-export default function AiMekawyChat() {
+export default function AiMekawyChat({
+  isOnline = true,
+  profiles = PROFILES,
+  addons = ADDONS,
+}: AiMekawyChatProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -56,6 +69,22 @@ export default function AiMekawyChat() {
     setInput('');
     setIsLoading(true);
 
+    const currentlyOnline = isOnline && (typeof navigator === 'undefined' || navigator.onLine);
+
+    if (!currentlyOnline) {
+      const localReply = getOfflineAiReply(textToSend, profiles, addons);
+      setTimeout(() => {
+        setMessages(prev => [...prev, {
+          id: Math.random().toString(),
+          role: 'assistant',
+          content: localReply,
+          timestamp: new Date()
+        }]);
+        setIsLoading(false);
+      }, 150);
+      return;
+    }
+
     try {
       // Create message history payload for the backend
       const payload = messages.concat(userMsg).map(msg => ({
@@ -72,7 +101,7 @@ export default function AiMekawyChat() {
       });
 
       if (!res.ok) {
-        throw new Error('فشل الاتصال بالخادم الذكي');
+        throw new Error('offline-fallback');
       }
 
       const data = await res.json();
@@ -83,12 +112,13 @@ export default function AiMekawyChat() {
         content: data.reply,
         timestamp: new Date()
       }]);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      // Seamless local fallback without exposing raw API/network error messages
+      const localReply = getOfflineAiReply(textToSend, profiles, addons);
       setMessages(prev => [...prev, {
         id: Math.random().toString(),
         role: 'assistant',
-        content: "أهلاً بك! واجهت صعوبة في معالجة طلبك حالياً عبر نظام الـ AI، ولكن يشرفنا بالكامل تواصلك مع ممثلي مبيعات *المكاوي هوم* هاتفياً على *01141761261* أو *01060524985* أو عبر الواتساب فورا للحصول على الخدمة والمعاينة المجانية الدقيقة!",
+        content: localReply,
         timestamp: new Date()
       }]);
     } finally {
@@ -132,11 +162,13 @@ export default function AiMekawyChat() {
               <div className="flex items-center gap-2.5">
                 <div className="relative p-2 bg-emerald-600/20 rounded-xl border border-emerald-550/30">
                   <Sparkles size={18} className="text-[#FACC15]" />
-                  <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-[#0F172A]" />
+                  <span className={`absolute bottom-0 right-0 h-2 w-2 rounded-full ring-2 ring-[#0F172A] ${isOnline ? 'bg-emerald-500' : 'bg-amber-400'}`} />
                 </div>
                 <div>
                   <h4 className="font-black text-sm tracking-tight text-white">Ai El-mekawy</h4>
-                  <p className="text-[10px] text-emerald-400 font-bold">مستشارك الذكي وجاهز للرد فوراً</p>
+                  <p className={`text-[10px] font-bold ${isOnline ? 'text-emerald-400' : 'text-amber-300'}`}>
+                    {isOnline ? 'مستشارك الذكي وجاهز للرد فوراً' : 'الوضع المحلي (بدون إنترنت) — الأسعار والمعرفة السريعة'}
+                  </p>
                 </div>
               </div>
               <button 
@@ -146,6 +178,13 @@ export default function AiMekawyChat() {
                 <X size={18} />
               </button>
             </div>
+
+            {!isOnline && (
+              <div className="bg-amber-50 border-b border-amber-200 px-3.5 py-2 text-[11px] font-bold text-amber-900 flex items-center gap-2">
+                <WifiOff size={13} className="text-amber-700 shrink-0" />
+                <span>أنت بدون إنترنت: أرد عليك الآن من قاعدة البيانات المحلية. الذكاء الاصطناعي المتقدم يتطلب اتصالاً بالإنترنت.</span>
+              </div>
+            )}
 
             {/* Chat Messages */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/55 scrollbar-thin">

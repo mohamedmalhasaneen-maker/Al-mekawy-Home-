@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { motion } from 'motion/react';
-import { X, MessageCircle, Facebook, ExternalLink, QrCode, Instagram } from 'lucide-react';
+import { X, MessageCircle, Facebook, ExternalLink, QrCode, Instagram, WifiOff } from 'lucide-react';
 
 interface QrModalProps {
   isOpen: boolean;
@@ -19,7 +20,12 @@ const TikTokIcon = ({ className = '', size = 16 }: { className?: string, size?: 
 );
 
 export default function QrModal({ isOpen, onClose }: QrModalProps) {
+  const [failedQr, setFailedQr] = useState<Record<string, boolean>>({});
   if (!isOpen) return null;
+
+  const markFailed = (key: string) => {
+    setFailedQr(prev => ({ ...prev, [key]: true }));
+  };
 
   // Real, scannable QR Codes pointing to El-Mekawy Home details
   const whatsappQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent('https://wa.me/201141761261')}`;
@@ -86,13 +92,22 @@ export default function QrModal({ isOpen, onClose }: QrModalProps) {
                 <span>المحادثة المباشرة (واتساب)</span>
               </div>
               
-              <div className="bg-white p-3 rounded-2xl border border-emerald-100 shadow-sm flex items-center justify-center">
-                <img 
-                  src={whatsappQrUrl} 
-                  alt="WhatsApp QR Code" 
-                  className="w-36 h-36 object-contain rounded-lg"
-                  referrerPolicy="no-referrer"
-                />
+              <div className="bg-white p-3 rounded-2xl border border-emerald-100 shadow-sm flex items-center justify-center w-42 h-42">
+                {failedQr.whatsapp ? (
+                  <div className="w-36 h-36 flex flex-col items-center justify-center text-center text-slate-400 text-[11px] font-bold gap-1.5">
+                    <WifiOff size={20} className="text-slate-300" />
+                    <span>يتطلب اتصالاً لتحميل رمز QR</span>
+                  </div>
+                ) : (
+                  <img 
+                    src={whatsappQrUrl} 
+                    alt="WhatsApp QR Code" 
+                    loading="lazy"
+                    onError={() => markFailed('whatsapp')}
+                    className="w-36 h-36 object-contain rounded-lg"
+                    referrerPolicy="no-referrer"
+                  />
+                )}
               </div>
 
               <span className="text-slate-400 font-mono text-[10px] mt-2 mb-3">01141761261</span>
@@ -115,13 +130,22 @@ export default function QrModal({ isOpen, onClose }: QrModalProps) {
                 <span>صفحتنا على فيسبوك</span>
               </div>
               
-              <div className="bg-white p-3 rounded-2xl border border-blue-100 shadow-sm flex items-center justify-center">
-                <img 
-                  src={facebookQrUrl} 
-                  alt="Facebook Page QR Code" 
-                  className="w-36 h-36 object-contain rounded-lg"
-                  referrerPolicy="no-referrer"
-                />
+              <div className="bg-white p-3 rounded-2xl border border-blue-100 shadow-sm flex items-center justify-center w-42 h-42">
+                {failedQr.facebook ? (
+                  <div className="w-36 h-36 flex flex-col items-center justify-center text-center text-slate-400 text-[11px] font-bold gap-1.5">
+                    <WifiOff size={20} className="text-slate-300" />
+                    <span>يتطلب اتصالاً لتحميل رمز QR</span>
+                  </div>
+                ) : (
+                  <img 
+                    src={facebookQrUrl} 
+                    alt="Facebook Page QR Code" 
+                    loading="lazy"
+                    onError={() => markFailed('facebook')}
+                    className="w-36 h-36 object-contain rounded-lg"
+                    referrerPolicy="no-referrer"
+                  />
+                )}
               </div>
 
               <span className="text-slate-400 font-mono text-[10px] mt-2 mb-3">AL-MAKKAWI HOME</span>
@@ -144,13 +168,22 @@ export default function QrModal({ isOpen, onClose }: QrModalProps) {
                 <span>حسابنا على إنستغرام</span>
               </div>
               
-              <div className="bg-white p-3 rounded-2xl border border-pink-100 shadow-sm flex items-center justify-center">
-                <img 
-                  src={instagramQrUrl} 
-                  alt="Instagram QR Code" 
-                  className="w-36 h-36 object-contain rounded-lg"
-                  referrerPolicy="no-referrer"
-                />
+              <div className="bg-white p-3 rounded-2xl border border-pink-100 shadow-sm flex items-center justify-center w-42 h-42">
+                {failedQr.instagram ? (
+                  <div className="w-36 h-36 flex flex-col items-center justify-center text-center text-slate-400 text-[11px] font-bold gap-1.5">
+                    <WifiOff size={20} className="text-slate-300" />
+                    <span>يتطلب اتصالاً لتحميل رمز QR</span>
+                  </div>
+                ) : (
+                  <img 
+                    src={instagramQrUrl} 
+                    alt="Instagram QR Code" 
+                    loading="lazy"
+                    onError={() => markFailed('instagram')}
+                    className="w-36 h-36 object-contain rounded-lg"
+                    referrerPolicy="no-referrer"
+                  />
+                )}
               </div>
 
               <span className="text-slate-400 font-mono text-[10px] mt-2 mb-3">almekawy.home</span>
@@ -173,13 +206,22 @@ export default function QrModal({ isOpen, onClose }: QrModalProps) {
                 <span>صفحتنا على تيك توك</span>
               </div>
               
-              <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-center">
-                <img 
-                  src={tiktokQrUrl} 
-                  alt="TikTok QR Code" 
-                  className="w-36 h-36 object-contain rounded-lg"
-                  referrerPolicy="no-referrer"
-                />
+              <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-center w-42 h-42">
+                {failedQr.tiktok ? (
+                  <div className="w-36 h-36 flex flex-col items-center justify-center text-center text-slate-400 text-[11px] font-bold gap-1.5">
+                    <WifiOff size={20} className="text-slate-300" />
+                    <span>يتطلب اتصالاً لتحميل رمز QR</span>
+                  </div>
+                ) : (
+                  <img 
+                    src={tiktokQrUrl} 
+                    alt="TikTok QR Code" 
+                    loading="lazy"
+                    onError={() => markFailed('tiktok')}
+                    className="w-36 h-36 object-contain rounded-lg"
+                    referrerPolicy="no-referrer"
+                  />
+                )}
               </div>
 
               <span className="text-slate-400 font-mono text-[10px] mt-2 mb-3">@almekawy.home</span>

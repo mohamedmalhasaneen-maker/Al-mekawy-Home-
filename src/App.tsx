@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { Plus, Calculator, QrCode, FileText } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -6,16 +6,35 @@ import { QuoteItem, CalculationResult, CustomerInfo, Profile, Addon, SavedQuote,
 import { PROFILES, ADDONS } from './constants';
 import { DevSettingsModal } from './components/DevSettingsModal';
 import { 
-  saveQuoteToCloud, 
   fetchQuotesFromCloud, 
-  deleteQuoteFromCloud, 
   subscribeToQuotes,
-  saveCustomerToCloud,
   fetchCustomersFromCloud,
-  deleteCustomerFromCloud,
   subscribeToCustomers,
   normalizePhoneNumber
 } from './firebase';
+import {
+  initializeAndMigrateStorage,
+  saveDraftQuoteState,
+  seedCatalogToDb,
+  upsertQuoteInDb,
+  deleteQuoteInDb,
+  replaceAllQuotesInDb,
+  upsertCustomerInDb,
+  deleteCustomerInDb,
+  replaceAllCustomersInDb,
+  setSetting,
+  warmCoreBrandAssets,
+  getOfflineQueue,
+} from './pwa/offlineDb';
+import {
+  useOfflineSyncState,
+  queueQuoteUpsert,
+  queueQuoteDelete,
+  queueCustomerUpsert,
+  queueCustomerDelete,
+  buildDeterministicCustomerRecord,
+} from './pwa/syncEngine';
+import logoUrl from './assets/images/almekawy_logo_1780823019540.png';
 
 import Header from './components/Header';
 import ItemCard from './components/ItemCard';
@@ -38,6 +57,9 @@ const formatCurrency = (value: number) => {
 };
 
 export default function App() {
+  const syncStatus = useOfflineSyncState();
+  const isDbHydratedRef = useRef(false);
+
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isDevModalOpen, setIsDevModalOpen] = useState(false);
   const [isSavedQuotesModalOpen, setIsSavedQuotesModalOpen] = useState(false);
@@ -63,13 +85,56 @@ export default function App() {
     }
   });
 
+  const mergeQuotesWithPendingQueue = async (incomingQuotes: SavedQuote[]): Promise<SavedQuote[]> => {
+    const queue = await getOfflineQueue();
+    const pendingUpserts = queue.filter((op) => op.entity === 'quote' && op.action === 'upsert');
+    const pendingDeletes = new Set(
+      queue.filter((op) => op.entity === 'quote' && op.action === 'delete').map((op) => op.entityId)
+    );
+
+    const map = new Map<string, SavedQuote>();
+    for (const q of incomingQuotes) {
+      if (!pendingDeletes.has(q.id)) {
+        map.set(q.id, q);
+      }
+    }
+    for (const op of pendingUpserts) {
+      map.set(op.entityId, op.payload as SavedQuote);
+    }
+    return Array.from(map.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+  };
+
+  const mergeCustomersWithPendingQueue = async (incomingCustomers: SavedCustomer[]): Promise<SavedCustomer[]> => {
+    const queue = await getOfflineQueue();
+    const pendingUpserts = queue.filter((op) => op.entity === 'customer' && op.action === 'upsert');
+    const pendingDeletes = new Set(
+      queue.filter((op) => op.entity === 'customer' && op.action === 'delete').map((op) => op.entityId)
+    );
+
+    const map = new Map<string, SavedCustomer>();
+    for (const c of incomingCustomers) {
+      if (!pendingDeletes.has(c.id)) {
+        map.set(c.id, c);
+      }
+    }
+    for (const op of pendingUpserts) {
+      map.set(op.entityId, op.payload as SavedCustomer);
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+    );
+  };
+
   const fetchCustomersFromAllSources = async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     try {
       const cloudCust = await fetchCustomersFromCloud();
       if (cloudCust && cloudCust.length > 0) {
-        setSavedCustomers(cloudCust);
+        const merged = await mergeCustomersWithPendingQueue(cloudCust);
+        setSavedCustomers(merged);
+        void replaceAllCustomersInDb(merged);
         try {
-          localStorage.setItem('almekawy_saved_customers', JSON.stringify(cloudCust));
+          localStorage.setItem('almekawy_saved_customers', JSON.stringify(merged));
         } catch (e) {}
         return;
       }
@@ -79,11 +144,13 @@ export default function App() {
 
     fetch('/api/customers')
       .then(res => res.json())
-      .then(data => {
+      .then(async (data) => {
         if (Array.isArray(data) && data.length > 0) {
-          setSavedCustomers(data);
+          const merged = await mergeCustomersWithPendingQueue(data);
+          setSavedCustomers(merged);
+          void replaceAllCustomersInDb(merged);
           try {
-            localStorage.setItem('almekawy_saved_customers', JSON.stringify(data));
+            localStorage.setItem('almekawy_saved_customers', JSON.stringify(merged));
           } catch (e) {}
         }
       })
@@ -112,24 +179,29 @@ export default function App() {
         
         if (!knownKeys.has(key)) {
           knownKeys.add(key);
-          saveCustomerToCloud({
+          const customerRecord = buildDeterministicCustomerRecord({
             name: custName,
             phone: custPhone,
             address: custAddress,
-          }).catch(() => {});
+          });
+          void upsertCustomerInDb(customerRecord);
+          void queueCustomerUpsert(customerRecord);
         }
       }
     }
   };
 
   const fetchQuotesFromAllSources = async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     try {
       const cloudQuotes = await fetchQuotesFromCloud();
       if (cloudQuotes && cloudQuotes.length > 0) {
-        setSavedQuotes(cloudQuotes);
-        syncCustomersFromQuotesList(cloudQuotes);
+        const merged = await mergeQuotesWithPendingQueue(cloudQuotes);
+        setSavedQuotes(merged);
+        void replaceAllQuotesInDb(merged);
+        syncCustomersFromQuotesList(merged);
         try {
-          localStorage.setItem('almekawy_saved_quotes', JSON.stringify(cloudQuotes));
+          localStorage.setItem('almekawy_saved_quotes', JSON.stringify(merged));
         } catch (e) {}
         return;
       }
@@ -140,12 +212,14 @@ export default function App() {
     // Fallback to local server API if cloud is empty or during offline transitions
     fetch('/api/quotes')
       .then(res => res.json())
-      .then(data => {
+      .then(async (data) => {
         if (Array.isArray(data) && data.length > 0) {
-          setSavedQuotes(data);
-          syncCustomersFromQuotesList(data);
+          const merged = await mergeQuotesWithPendingQueue(data);
+          setSavedQuotes(merged);
+          void replaceAllQuotesInDb(merged);
+          syncCustomersFromQuotesList(merged);
           try {
-            localStorage.setItem('almekawy_saved_quotes', JSON.stringify(data));
+            localStorage.setItem('almekawy_saved_quotes', JSON.stringify(merged));
           } catch (e) {}
         }
       })
@@ -155,32 +229,68 @@ export default function App() {
   };
 
   useEffect(() => {
-    // Initial fetch from cloud/server for both quotes and customers
+    let active = true;
+
+    // 1. Fast local hydration from IndexedDB (works 100% offline)
+    initializeAndMigrateStorage()
+      .then((hydrated) => {
+        if (!active) return;
+        if (hydrated.quotes.length > 0) setSavedQuotes(hydrated.quotes);
+        if (hydrated.customers.length > 0) setSavedCustomers(hydrated.customers);
+        setProfiles(hydrated.profiles);
+        setAddons(hydrated.addons);
+        setTheme(hydrated.theme);
+        if (hydrated.draft) {
+          if (hydrated.draft.customer) setCustomer(hydrated.draft.customer);
+          if (Array.isArray(hydrated.draft.items) && hydrated.draft.items.length > 0) {
+            setItems(hydrated.draft.items);
+          }
+          if (hydrated.draft.activeMainTab) {
+            setActiveMainTab(hydrated.draft.activeMainTab);
+          }
+        }
+        isDbHydratedRef.current = true;
+      })
+      .catch(() => {
+        isDbHydratedRef.current = true;
+      });
+
+    // 2. Warm brand logo image inside IndexedDB asset cache
+    void warmCoreBrandAssets(logoUrl);
+
+    // 3. Online cloud hydration & real-time Firestore listeners
     fetchQuotesFromAllSources();
     fetchCustomersFromAllSources();
 
-    // Subscribe to real-time Firestore updates for quotes
     const unsubscribeQuotes = subscribeToQuotes((liveQuotes) => {
       if (liveQuotes && liveQuotes.length > 0) {
-        setSavedQuotes(liveQuotes);
-        syncCustomersFromQuotesList(liveQuotes);
-        try {
-          localStorage.setItem('almekawy_saved_quotes', JSON.stringify(liveQuotes));
-        } catch (e) {}
+        void mergeQuotesWithPendingQueue(liveQuotes).then((merged) => {
+          if (!active) return;
+          setSavedQuotes(merged);
+          void replaceAllQuotesInDb(merged);
+          syncCustomersFromQuotesList(merged);
+          try {
+            localStorage.setItem('almekawy_saved_quotes', JSON.stringify(merged));
+          } catch (e) {}
+        });
       }
     });
 
-    // Subscribe to real-time Firestore updates for customers
     const unsubscribeCustomers = subscribeToCustomers((liveCustomers) => {
       if (liveCustomers && liveCustomers.length > 0) {
-        setSavedCustomers(liveCustomers);
-        try {
-          localStorage.setItem('almekawy_saved_customers', JSON.stringify(liveCustomers));
-        } catch (e) {}
+        void mergeCustomersWithPendingQueue(liveCustomers).then((merged) => {
+          if (!active) return;
+          setSavedCustomers(merged);
+          void replaceAllCustomersInDb(merged);
+          try {
+            localStorage.setItem('almekawy_saved_customers', JSON.stringify(merged));
+          } catch (e) {}
+        });
       }
     });
 
     return () => {
+      active = false;
       if (typeof unsubscribeQuotes === 'function') unsubscribeQuotes();
       if (typeof unsubscribeCustomers === 'function') unsubscribeCustomers();
     };
@@ -210,6 +320,7 @@ export default function App() {
   const toggleTheme = () => {
     const newTheme = theme === 'light' ? 'dark' : 'light';
     setTheme(newTheme);
+    void setSetting('theme', newTheme);
     try {
       localStorage.setItem('almekawy_theme', newTheme);
     } catch (e) {}
@@ -240,6 +351,7 @@ export default function App() {
   const handleSavePrices = (updatedProfiles: Record<string, Profile>, updatedAddons: Record<string, Addon>) => {
     setProfiles(updatedProfiles);
     setAddons(updatedAddons);
+    void seedCatalogToDb(updatedProfiles, updatedAddons);
     localStorage.setItem('almekawy_custom_profiles', JSON.stringify(updatedProfiles));
     localStorage.setItem('almekawy_custom_addons', JSON.stringify(updatedAddons));
   };
@@ -247,6 +359,7 @@ export default function App() {
   const handleResetPrices = () => {
     setProfiles(PROFILES);
     setAddons(ADDONS);
+    void seedCatalogToDb(PROFILES, ADDONS);
     localStorage.removeItem('almekawy_custom_profiles');
     localStorage.removeItem('almekawy_custom_addons');
   };
@@ -279,6 +392,20 @@ export default function App() {
       quantity: 1
     }
   ]);
+
+  // Persist user's active quote draft & selections into IndexedDB automatically (works offline & survives reload)
+  useEffect(() => {
+    if (!isDbHydratedRef.current) return;
+    const timer = setTimeout(() => {
+      void saveDraftQuoteState({
+        customer,
+        items,
+        activeMainTab,
+        updatedAt: Date.now(),
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [customer, items, activeMainTab]);
 
   const addNewItem = () => {
     setActiveMainTab('input');
@@ -545,93 +672,58 @@ export default function App() {
     };
     const updated = [newQuote, ...savedQuotes.filter(q => q.id !== newQuote.id)];
     setSavedQuotes(updated);
+    void upsertQuoteInDb(newQuote);
     try {
       localStorage.setItem('almekawy_saved_quotes', JSON.stringify(updated));
     } catch (e) {
       console.error(e);
     }
 
-    // Save to Firebase Firestore Cloud
-    saveQuoteToCloud(newQuote).catch(err => {
-      console.warn("Firestore save fallback error:", err);
-    });
+    // Enqueue in IndexedDB Offline Sync Queue (syncs immediately if online, or queued safely until reconnect)
+    void queueQuoteUpsert(newQuote);
 
-    // Also automatically register or update customer in directory
+    // Also automatically register or update customer in local + offline queue
     if (customer.name?.trim()) {
-      handleSaveCustomer({
+      void handleSaveCustomer({
         name: customer.name.trim(),
         phone: (customer.phone || '').trim(),
         address: (customer.address || '').trim(),
-      }).catch(err => console.warn("Auto customer save error:", err));
-    }
-
-    // Save to the backend server
-    fetch('/api/quotes', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(newQuote),
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) {
-          console.log("Successfully saved quote to backend server");
-        }
-      })
-      .catch(err => {
-        console.error("Error saving quote to backend server:", err);
       });
+    }
   };
 
   const handleSaveCustomer = async (data: { name: string; phone: string; address?: string; notes?: string }) => {
-    try {
-      const saved = await saveCustomerToCloud(data);
-      setSavedCustomers(prev => {
-        const cleanTarget = normalizePhoneNumber(saved.phone);
-        const filtered = prev.filter(c => {
-          const cClean = normalizePhoneNumber(c.phone);
-          const samePhone = cleanTarget.length >= 7 && cClean.length >= 7 && cleanTarget === cClean;
-          const sameId = c.id === saved.id;
-          return !samePhone && !sameId;
-        });
-        const updated = [saved, ...filtered];
-        try {
-          localStorage.setItem('almekawy_saved_customers', JSON.stringify(updated));
-        } catch (e) {}
-        return updated;
+    const saved = buildDeterministicCustomerRecord(data);
+    setSavedCustomers(prev => {
+      const cleanTarget = normalizePhoneNumber(saved.phone);
+      const filtered = prev.filter(c => {
+        const cClean = normalizePhoneNumber(c.phone);
+        const samePhone = cleanTarget.length >= 7 && cClean.length >= 7 && cleanTarget === cClean;
+        const sameId = c.id === saved.id;
+        return !samePhone && !sameId;
       });
+      const updated = [saved, ...filtered];
+      try {
+        localStorage.setItem('almekawy_saved_customers', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
 
-      // Also persist to backend server
-      fetch('/api/customers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(saved),
-      }).catch(err => console.warn("Backend customer save fallback:", err));
-    } catch (error) {
-      console.error("Error saving customer:", error);
-      throw error;
-    }
+    await upsertCustomerInDb(saved);
+    await queueCustomerUpsert(saved);
   };
 
   const handleDeleteCustomer = async (id: string) => {
-    try {
-      await deleteCustomerFromCloud(id);
-      setSavedCustomers(prev => {
-        const updated = prev.filter(c => c.id !== id);
-        try {
-          localStorage.setItem('almekawy_saved_customers', JSON.stringify(updated));
-        } catch (e) {}
-        return updated;
-      });
+    setSavedCustomers(prev => {
+      const updated = prev.filter(c => c.id !== id);
+      try {
+        localStorage.setItem('almekawy_saved_customers', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
 
-      fetch(`/api/customers/${id}`, {
-        method: 'DELETE',
-      }).catch(err => console.warn("Backend customer delete fallback:", err));
-    } catch (error) {
-      console.error("Error deleting customer:", error);
-      throw error;
-    }
+    await deleteCustomerInDb(id);
+    await queueCustomerDelete(id);
   };
 
   const handleSelectCustomer = (selected: SavedCustomer) => {
@@ -662,30 +754,14 @@ export default function App() {
   const handleDeleteQuote = (id: string) => {
     const updated = savedQuotes.filter(q => q.id !== id);
     setSavedQuotes(updated);
+    void deleteQuoteInDb(id);
     try {
       localStorage.setItem('almekawy_saved_quotes', JSON.stringify(updated));
     } catch (e) {
       console.error(e);
     }
 
-    // Delete from Firebase Firestore Cloud
-    deleteQuoteFromCloud(id).catch(err => {
-      console.warn("Firestore delete fallback error:", err);
-    });
-
-    // Delete from the backend server
-    fetch(`/api/quotes/${id}`, {
-      method: 'DELETE',
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (data.success) {
-          console.log("Successfully deleted quote from backend server");
-        }
-      })
-      .catch(err => {
-        console.error("Error deleting quote from backend server:", err);
-      });
+    void queueQuoteDelete(id);
   };
 
   const handleSaveQuoteAuto = () => {
@@ -731,6 +807,8 @@ export default function App() {
         handleSelectCustomer={handleSelectCustomer}
         handleSaveCustomerFromForm={handleSaveCustomerFromForm}
         onDuplicateItem={handleDuplicateItem}
+        syncStatus={syncStatus}
+        onSyncNow={syncStatus.triggerManualSync}
       />
 
       {/* 2. Desktop-Dedicated View (Desktop Layout >= md, also active for @media print across all viewports) */}
@@ -744,6 +822,8 @@ export default function App() {
           onSaveQuoteAuto={handleSaveQuoteAuto}
           customersCount={savedCustomers.length}
           onOpenCustomers={() => setPasswordTarget('customers')}
+          syncStatus={syncStatus}
+          onSyncNow={syncStatus.triggerManualSync}
         />
 
         <main className={activeMainTab === 'quote' ? 'w-full max-w-full mx-auto px-0 py-4' : 'max-w-5xl mx-auto px-4 py-12'}>
@@ -901,6 +981,7 @@ export default function App() {
             addons={addons}
             onSavePrices={handleSavePrices}
             onResetPrices={handleResetPrices}
+            isOnline={syncStatus.isOnline}
           />
         )}
       </AnimatePresence>
@@ -917,6 +998,8 @@ export default function App() {
             currentCustomerName={customer.name}
             formatCurrency={formatCurrency}
             onRefresh={fetchQuotesFromAllSources}
+            isOnline={syncStatus.isOnline}
+            queuedEntityIds={syncStatus.queuedEntityIds}
           />
         )}
       </AnimatePresence>
@@ -956,7 +1039,13 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {activeMainTab === 'input' && <AiMekawyChat />}
+      {activeMainTab === 'input' && (
+        <AiMekawyChat
+          isOnline={syncStatus.isOnline}
+          profiles={profiles}
+          addons={addons}
+        />
+      )}
 
       <style dangerouslySetInnerHTML={{__html: `
         @media print {
