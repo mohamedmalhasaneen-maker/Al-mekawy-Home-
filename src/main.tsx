@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
 // Register Service Worker safely with graceful fallback
@@ -30,6 +31,8 @@ try {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary context="AppRoot" fallbackTitle="نظام المكاوي هوم - عطل مفاجئ في الواجهة">
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 );

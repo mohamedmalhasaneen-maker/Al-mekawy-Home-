@@ -2694,19 +2694,7 @@ ${discountStr}${notesStr}صافي القيمة النهائية: ${formatCurrenc
 
           {/* Left Zone: Organized Touch-Friendly Action Controls */}
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2 w-full lg:w-auto shrink-0">
-            {/* Share Quote */}
-            <button
-              type="button"
-              onClick={() => {
-                setShareFeedback(null);
-                setIsShareOpen(true);
-              }}
-              className="min-h-[40px] sm:min-h-[42px] px-2 sm:px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap active:scale-95"
-              title="مشاركة العرض"
-            >
-              <Share2 size={14} className="text-emerald-400 shrink-0" />
-              <span>مشاركة</span>
-            </button>
+
 
             {/* Primary CTA: Download PDF */}
             <button

@@ -49,6 +49,7 @@ import CustomersModal from './components/CustomersModal';
 import PasswordModal from './components/PasswordModal';
 import AiMekawyChat from './components/AiMekawyChat';
 import { MobileView } from './components/mobile/MobileView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat('en-US', { 
@@ -451,7 +452,7 @@ export default function App() {
           height: 100,
           profile: 'pensa',
           opening: 'جرار',
-          innerType: 'double',
+          innerType: 'glass',
           glassType: 'شفاف 6 مم',
           addons: [],
           quantity: 1
@@ -923,17 +924,19 @@ export default function App() {
           </div>
 
           <div className={activeMainTab === 'quote' ? 'block' : 'hidden print:block'}>
-            <DetailedQuoteView 
-              customer={customer}
-              calculations={calculations}
-              formatCurrency={formatCurrency}
-              profiles={profiles}
-              addons={addons}
-              onBack={() => {
-                setActiveMainTab('input');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
+            <ErrorBoundary context="DetailedQuoteView" fallbackTitle="تعذر عرض معاينة عرض السعر">
+              <DetailedQuoteView 
+                customer={customer}
+                calculations={calculations}
+                formatCurrency={formatCurrency}
+                profiles={profiles}
+                addons={addons}
+                onBack={() => {
+                  setActiveMainTab('input');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            </ErrorBoundary>
           </div>
 
           {activeMainTab === 'input' && (
