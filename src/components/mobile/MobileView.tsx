@@ -1,5 +1,6 @@
 import React from 'react';
 import { AnimatePresence } from 'motion/react';
+import { ChevronsUp, ChevronsDown } from 'lucide-react';
 import { 
   QuoteItem, 
   CalculatedItem, 
@@ -51,6 +52,10 @@ interface MobileViewProps {
   onDuplicateItem?: (item: CalculatedItem) => void;
   syncStatus?: SyncStatusSnapshot;
   onSyncNow?: () => void;
+  collapsedItemIds?: Record<number, boolean>;
+  onToggleItemCollapse?: (id: number) => void;
+  onCollapseAllItems?: () => void;
+  onExpandAllItems?: () => void;
 }
 
 export const MobileView: React.FC<MobileViewProps> = ({
@@ -83,6 +88,10 @@ export const MobileView: React.FC<MobileViewProps> = ({
   onDuplicateItem,
   syncStatus,
   onSyncNow,
+  collapsedItemIds = {},
+  onToggleItemCollapse,
+  onCollapseAllItems,
+  onExpandAllItems,
 }) => {
   if (activeMainTab === 'quote') {
     return (
@@ -152,18 +161,43 @@ export const MobileView: React.FC<MobileViewProps> = ({
           />
 
           {/* Items Header */}
-          <div className="flex items-center justify-between pt-1">
+          <div className="flex items-center justify-between gap-2 pt-1">
             <div className="flex items-center gap-2">
               <span className="bg-[#0F172A] text-[#FACC15] text-xs font-black px-2.5 py-1 rounded-xl shadow-sm">
                 {calculations.itemsCalculated.length} بنود
               </span>
               <span className="font-black text-sm text-[#0F172A]">بنود الشباك والأبواب</span>
             </div>
+
+            {calculations.itemsCalculated.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                {onCollapseAllItems && !calculations.itemsCalculated.every(i => Boolean(collapsedItemIds[i.id])) && (
+                  <button
+                    type="button"
+                    onClick={onCollapseAllItems}
+                    className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-[#0F172A] text-[11px] font-black flex items-center gap-1 shadow-2xs active:scale-95 cursor-pointer"
+                  >
+                    <ChevronsUp size={13} />
+                    <span>تصغير الكل</span>
+                  </button>
+                )}
+                {onExpandAllItems && calculations.itemsCalculated.some(i => Boolean(collapsedItemIds[i.id])) && (
+                  <button
+                    type="button"
+                    onClick={onExpandAllItems}
+                    className="px-2.5 py-1 rounded-xl bg-[#0F172A] text-[#FACC15] text-[11px] font-black flex items-center gap-1 shadow-2xs active:scale-95 cursor-pointer"
+                  >
+                    <ChevronsDown size={13} />
+                    <span>توسيع الكل</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Items List */}
           <div className="space-y-3">
-            <AnimatePresence mode="popLayout">
+            <AnimatePresence initial={false}>
               {calculations.itemsCalculated.map((item, index) => (
                 <MobileItemCard
                   key={item.id}
@@ -176,6 +210,8 @@ export const MobileView: React.FC<MobileViewProps> = ({
                   profiles={profiles}
                   addons={addons}
                   onDuplicateItem={onDuplicateItem}
+                  isCollapsed={Boolean(collapsedItemIds[item.id])}
+                  onToggleCollapse={onToggleItemCollapse}
                 />
               ))}
             </AnimatePresence>

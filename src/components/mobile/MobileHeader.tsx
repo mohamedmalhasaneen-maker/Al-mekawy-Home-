@@ -3,7 +3,6 @@ import {
   Menu, 
   X, 
   Phone, 
-  Globe, 
   Images, 
   Settings, 
   QrCode, 
@@ -22,6 +21,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import logoUrl from '../../assets/images/almekawy_logo_1780823019540.png';
 import { ContactSelectModal } from '../ContactSelectModal';
+import { UnifiedContactButton } from '../UnifiedContactButton';
 import { ConnectionStatusBadge } from '../pwa/ConnectionStatusBadge';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { SyncStatusSnapshot } from '../../pwa/syncEngine';
@@ -135,15 +135,8 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
               <MessageCircle size={16} />
             </button>
 
-            {/* Direct Phone Call Button */}
-            <button
-              type="button"
-              onClick={() => setContactModalType('phone')}
-              className="p-2 bg-slate-800 hover:bg-slate-700 text-[#FACC15] rounded-xl border border-slate-700 transition active:scale-95 cursor-pointer"
-              title="اتصال بالمبيعات"
-            >
-              <Phone size={16} />
-            </button>
+            {/* Unified Green Phone Contact Button */}
+            <UnifiedContactButton variant="mobile" />
 
             {/* Drawer Menu Trigger */}
             <button
@@ -309,13 +302,9 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                     href="https://almekawy-home-official.vercel.app/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-3 bg-slate-800/80 hover:bg-slate-800 text-slate-200 rounded-2xl font-bold text-xs flex items-center justify-between border border-slate-700/60 transition active:scale-98"
+                    className="inline-flex items-center justify-center px-3.5 py-2 bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] rounded-xl font-black text-xs transition active:scale-95"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Globe size={16} className="text-amber-400" />
-                      <span>الموقع الرسمي لشركة Al-mekawy Home</span>
-                    </div>
-                    <ChevronLeft size={14} className="text-slate-500" />
+                    الموقع الرسمي
                   </a>
 
                   <a

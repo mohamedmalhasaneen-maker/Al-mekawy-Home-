@@ -10,6 +10,7 @@ import {
   Save, 
   Check, 
   ChevronDown, 
+  ChevronUp,
   Sparkles,
   Search,
   ExternalLink
@@ -38,7 +39,23 @@ export default function CustomerForm({
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('almekawy_section_customer_collapsed');
+      return saved ? JSON.parse(saved) : false;
+    } catch {
+      return false;
+    }
+  });
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const toggleCollapse = () => {
+    const next = !isCollapsed;
+    setIsCollapsed(next);
+    try {
+      localStorage.setItem('almekawy_section_customer_collapsed', JSON.stringify(next));
+    } catch {}
+  };
 
   // Close suggestions when clicking outside
   useEffect(() => {
@@ -103,27 +120,56 @@ export default function CustomerForm({
       className="bg-white rounded-3xl border-2 border-slate-200 overflow-visible shadow-sm hover:border-[#FACC15] border-r-8 border-r-[#FACC15] p-6 sm:p-8 mb-10 print:hidden transition-all duration-300 relative"
     >
       {/* Header Section */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6 pb-5 border-b border-slate-100">
-        <div>
-          <h2 className="text-2xl font-display font-black text-[#0F172A] flex items-center gap-3">
-            <User className="text-[#0F172A]" size={26} />
-            بيانات العميل والمشروع
-          </h2>
-          <p className="text-slate-500 text-sm mt-1">
-            أدخل بيانات العميل ليتم توليد عرض السعر باسمه، أو اختر من قائمة عملائك المسجلين للوصول السريع.
-          </p>
+      <div className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${isCollapsed ? 'mb-0 pb-0 border-b-0' : 'mb-6 pb-5 border-b border-slate-100'} transition-all`}>
+        <div className="flex items-center gap-3 min-w-0">
+          <div>
+            <h2 className="text-2xl font-display font-black text-[#0F172A] flex items-center gap-3 flex-wrap">
+              <User className="text-[#0F172A] shrink-0" size={26} />
+              <span>بيانات العميل والمشروع</span>
+              {isCollapsed && customer.name?.trim() && (
+                <span className="text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-lg">
+                  {customer.name.trim()}
+                </span>
+              )}
+            </h2>
+            {!isCollapsed && (
+              <p className="text-slate-500 text-sm mt-1">
+                أدخل بيانات العميل ليتم توليد عرض السعر باسمه، أو اختر من قائمة عملائك المسجلين للوصول السريع.
+              </p>
+            )}
+          </div>
         </div>
 
-        {/* Action Status Badge */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Action Status Badge + Collapse Toggle */}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <div className="hidden sm:flex items-center gap-1.5 py-1.5 px-3.5 bg-green-50 text-green-700 rounded-full text-xs font-black border border-green-200">
             <CheckCircle2 size={14} />
             جاهز للطباعة بالتفاصيل
           </div>
+          <button
+            type="button"
+            onClick={toggleCollapse}
+            aria-expanded={!isCollapsed}
+            aria-label={isCollapsed ? 'توسيع بيانات العميل' : 'تصغير بيانات العميل'}
+            className="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0F172A] border border-slate-200 transition-colors flex items-center gap-1 text-xs font-black cursor-pointer active:scale-95"
+            title={isCollapsed ? 'توسيع بيانات العميل' : 'تصغير بيانات العميل'}
+          >
+            <span>{isCollapsed ? 'توسيع' : 'تصغير'}</span>
+            {isCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+          </button>
         </div>
       </div>
 
       {/* Inputs Form */}
+      <motion.div
+        initial={false}
+        animate={{
+          height: isCollapsed ? 0 : 'auto',
+          opacity: isCollapsed ? 0 : 1,
+        }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        style={{ overflow: isCollapsed ? 'hidden' : 'visible' }}
+      >
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
         {/* Customer Name with Autocomplete Suggestions */}
         <div className="relative" ref={dropdownRef}>
@@ -279,6 +325,7 @@ export default function CustomerForm({
           />
         </div>
       </div>
+      </motion.div>
     </motion.div>
   );
 }

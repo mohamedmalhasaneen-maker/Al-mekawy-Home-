@@ -35,8 +35,23 @@ export const MobileCustomerForm: React.FC<MobileCustomerFormProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('almekawy_section_customer_collapsed');
+      return saved ? !JSON.parse(saved) : true;
+    } catch {
+      return true;
+    }
+  });
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const toggleCustomerOpen = () => {
+    const next = !isOpen;
+    setIsOpen(next);
+    try {
+      localStorage.setItem('almekawy_section_customer_collapsed', JSON.stringify(!next));
+    } catch {}
+  };
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -93,7 +108,7 @@ export const MobileCustomerForm: React.FC<MobileCustomerFormProps> = ({
     <div className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden text-right" dir="rtl">
       {/* Header */}
       <div 
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={toggleCustomerOpen}
         className="bg-slate-900 text-white p-3.5 flex items-center justify-between cursor-pointer border-b-2 border-[#FACC15]"
       >
         <div className="flex items-center gap-2">

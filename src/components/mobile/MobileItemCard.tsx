@@ -28,6 +28,8 @@ interface MobileItemCardProps {
   profiles: Record<string, Profile>;
   addons: Record<string, Addon>;
   onDuplicateItem?: (item: CalculatedItem) => void;
+  isCollapsed?: boolean;
+  onToggleCollapse?: (id: number) => void;
 }
 
 export const MobileItemCard: React.FC<MobileItemCardProps> = ({
@@ -39,11 +41,35 @@ export const MobileItemCard: React.FC<MobileItemCardProps> = ({
   formatCurrency,
   profiles,
   addons,
-  onDuplicateItem
+  onDuplicateItem,
+  isCollapsed: controlledCollapsed,
+  onToggleCollapse
 }) => {
   const itemNumber = String(index + 1).padStart(2, '0');
   const [isAddonsOpen, setIsAddonsOpen] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [internalCollapsed, setInternalCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(`almekawy_item_collapsed_${item.id}`);
+      return saved ? JSON.parse(saved) : false;
+    } catch {
+      return false;
+    }
+  });
+
+  const isCollapsed = controlledCollapsed !== undefined ? controlledCollapsed : internalCollapsed;
+
+  const handleToggleCollapse = () => {
+    if (onToggleCollapse) {
+      onToggleCollapse(item.id);
+    } else {
+      const next = !internalCollapsed;
+      setInternalCollapsed(next);
+      try {
+        localStorage.setItem(`almekawy_item_collapsed_${item.id}`, JSON.stringify(next));
+      } catch {}
+    }
+  };
 
   const activeAddonsCount = item.addons.filter(key => addons[key]).length;
 
@@ -123,10 +149,10 @@ export const MobileItemCard: React.FC<MobileItemCardProps> = ({
 
   return (
     <motion.div
-      layout
-      initial={{ opacity: 0, y: 15 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95 }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.2 }}
       className="bg-white rounded-2xl border-2 border-slate-200 shadow-sm overflow-hidden text-right"
       dir="rtl"
     >
@@ -147,6 +173,17 @@ export const MobileItemCard: React.FC<MobileItemCardProps> = ({
 
         {/* Top Header Action Buttons */}
         <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleCollapse}
+            aria-expanded={!isCollapsed}
+            aria-label={isCollapsed ? 'توسيع البند' : 'تصغير البند'}
+            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-[#FACC15] border border-slate-700 transition cursor-pointer active:scale-95"
+            title={isCollapsed ? 'توسيع البند' : 'تصغير البند'}
+          >
+            {isCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+          </button>
+
           <button
             type="button"
             onClick={() => setShowPreview(!showPreview)}
@@ -182,6 +219,30 @@ export const MobileItemCard: React.FC<MobileItemCardProps> = ({
         </div>
       </div>
 
+      {/* Compact Summary Bar when collapsed */}
+      {isCollapsed && (
+        <div
+          onClick={handleToggleCollapse}
+          className="px-3.5 py-2 bg-slate-50 flex items-center justify-between text-xs cursor-pointer hover:bg-slate-100/70 transition-colors"
+        >
+          <span className="font-bold text-slate-600 font-mono" dir="ltr">
+            {item.width || 0}×{item.height || 0} سم · {item.quantity || 1} قطعة
+          </span>
+          <span className="font-black font-mono text-[#0F172A]">
+            {formatCurrency(item.itemTotal)}
+          </span>
+        </div>
+      )}
+
+      <motion.div
+        initial={false}
+        animate={{
+          height: isCollapsed ? 0 : 'auto',
+          opacity: isCollapsed ? 0 : 1,
+        }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        style={{ overflow: 'hidden' }}
+      >
       {/* Dynamic Visual Preview Collapsible */}
       <AnimatePresence>
         {showPreview && (
@@ -532,6 +593,7 @@ export const MobileItemCard: React.FC<MobileItemCardProps> = ({
           </div>
         </div>
       </div>
+      </motion.div>
     </motion.div>
   );
 };

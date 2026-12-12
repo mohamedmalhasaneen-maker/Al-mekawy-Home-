@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Plus, Calculator, QrCode, FileText } from 'lucide-react';
+import { Plus, Calculator, QrCode, FileText, ChevronsUp, ChevronsDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { QuoteItem, CalculationResult, CustomerInfo, Profile, Addon, SavedQuote, SavedCustomer } from './types';
@@ -67,6 +67,14 @@ export default function App() {
   const [isCustomersModalOpen, setIsCustomersModalOpen] = useState(false);
   const [passwordTarget, setPasswordTarget] = useState<'quotes' | 'customers' | null>(null);
   const [activeMainTab, setActiveMainTab] = useState<'input' | 'quote'>('input');
+  const [collapsedItemIds, setCollapsedItemIds] = useState<Record<number, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('almekawy_collapsed_items');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
 
   const [savedCustomers, setSavedCustomers] = useState<SavedCustomer[]>(() => {
     try {
@@ -772,6 +780,37 @@ export default function App() {
     handleSaveCurrentQuote(defaultName);
   };
 
+  const toggleItemCollapse = (id: number) => {
+    setCollapsedItemIds(prev => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        localStorage.setItem('almekawy_collapsed_items', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const collapseAllItems = () => {
+    const next: Record<number, boolean> = {};
+    items.forEach(item => {
+      next[item.id] = true;
+    });
+    setCollapsedItemIds(next);
+    try {
+      localStorage.setItem('almekawy_collapsed_items', JSON.stringify(next));
+    } catch {}
+  };
+
+  const expandAllItems = () => {
+    setCollapsedItemIds({});
+    try {
+      localStorage.setItem('almekawy_collapsed_items', JSON.stringify({}));
+    } catch {}
+  };
+
+  const allItemsCollapsed = items.length > 0 && items.every(item => Boolean(collapsedItemIds[item.id]));
+  const someItemsCollapsed = items.some(item => Boolean(collapsedItemIds[item.id]));
+
   const handlePrint = () => {
     setActiveMainTab('quote');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -810,6 +849,10 @@ export default function App() {
         onDuplicateItem={handleDuplicateItem}
         syncStatus={syncStatus}
         onSyncNow={syncStatus.triggerManualSync}
+        collapsedItemIds={collapsedItemIds}
+        onToggleItemCollapse={toggleItemCollapse}
+        onCollapseAllItems={collapseAllItems}
+        onExpandAllItems={expandAllItems}
       />
 
       {/* 2. Desktop-Dedicated View (Desktop Layout >= md, also active for @media print across all viewports) */}
@@ -884,8 +927,41 @@ export default function App() {
               onSelectCustomer={handleSelectCustomer}
             />
 
-            <div className="space-y-8 print:hidden">
-              <AnimatePresence mode="popLayout" initial={false}>
+            {calculations.itemsCalculated.length > 0 && (
+              <div className="flex items-center justify-between gap-3 mb-4 px-1 print:hidden">
+                <div className="flex items-center gap-2.5">
+                  <span className="bg-[#0F172A] text-[#FACC15] text-xs font-black px-3 py-1.5 rounded-xl shadow-xs">
+                    {calculations.itemsCalculated.length} {calculations.itemsCalculated.length === 1 ? 'بند' : 'بنود'}
+                  </span>
+                  <h3 className="text-sm font-black text-[#0F172A]">قائمة بنود التسعير</h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  {!allItemsCollapsed && (
+                    <button
+                      type="button"
+                      onClick={collapseAllItems}
+                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-[#0F172A] border border-slate-200 text-xs font-black flex items-center gap-1.5 shadow-2xs transition cursor-pointer active:scale-95"
+                    >
+                      <ChevronsUp size={15} />
+                      <span>تصغير الكل</span>
+                    </button>
+                  )}
+                  {someItemsCollapsed && (
+                    <button
+                      type="button"
+                      onClick={expandAllItems}
+                      className="px-3 py-1.5 rounded-xl bg-[#0F172A] hover:bg-black text-[#FACC15] text-xs font-black flex items-center gap-1.5 shadow-2xs transition cursor-pointer active:scale-95"
+                    >
+                      <ChevronsDown size={15} />
+                      <span>توسيع الكل</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-6 print:hidden">
+              <AnimatePresence initial={false}>
                 {calculations.itemsCalculated.map((item, index) => (
                   <ItemCard 
                     key={item.id}
@@ -897,6 +973,8 @@ export default function App() {
                     formatCurrency={formatCurrency}
                     profiles={profiles}
                     addons={addons}
+                    isCollapsed={Boolean(collapsedItemIds[item.id])}
+                    onToggleCollapse={toggleItemCollapse}
                   />
                 ))}
               </AnimatePresence>

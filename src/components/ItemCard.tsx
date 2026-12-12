@@ -14,9 +14,22 @@ interface Props {
   formatCurrency: (value: number) => string;
   profiles: Record<string, Profile>;
   addons: Record<string, Addon>;
+  isCollapsed?: boolean;
+  onToggleCollapse?: (id: number) => void;
 }
 
-const ItemCard: React.FC<Props> = ({ item, index, updateItem, removeItem, toggleAddon, formatCurrency, profiles, addons }) => {
+const ItemCard: React.FC<Props> = ({
+  item,
+  index,
+  updateItem,
+  removeItem,
+  toggleAddon,
+  formatCurrency,
+  profiles,
+  addons,
+  isCollapsed: controlledCollapsed,
+  onToggleCollapse,
+}) => {
   const itemNumber = String(index + 1).padStart(2, '0');
   const [isAddonsOpen, setIsAddonsOpen] = useState(false);
 
@@ -107,37 +120,94 @@ const ItemCard: React.FC<Props> = ({ item, index, updateItem, removeItem, toggle
     return { isDisabled, conflictTag };
   };
 
+  const [internalCollapsed, setInternalCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(`almekawy_item_collapsed_${item.id}`);
+      return saved ? JSON.parse(saved) : false;
+    } catch {
+      return false;
+    }
+  });
+
+  const isCollapsed = controlledCollapsed !== undefined ? controlledCollapsed : internalCollapsed;
+
+  const handleToggleCollapse = () => {
+    if (onToggleCollapse) {
+      onToggleCollapse(item.id);
+    } else {
+      const nextState = !internalCollapsed;
+      setInternalCollapsed(nextState);
+      try {
+        localStorage.setItem(`almekawy_item_collapsed_${item.id}`, JSON.stringify(nextState));
+      } catch {}
+    }
+  };
+
   return (
-    <motion.div 
-      layout
-      initial={{ opacity: 0, y: 20 }}
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      className="bg-white rounded-3xl border-2 border-slate-200 overflow-hidden shadow-sm hover:border-[#FACC15] border-r-8 border-r-[#FACC15] transition-all duration-300 print:shadow-none print:border-b print:rounded-none print:mb-8"
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.2 }}
+      className="bg-white rounded-3xl border-2 border-slate-200 overflow-hidden shadow-sm hover:border-[#FACC15] border-r-8 border-r-[#FACC15] transition-colors duration-300 print:shadow-none print:border-b print:rounded-none print:mb-8"
     >
-      <div className="bg-[#F8F9FA] px-6 py-4 border-b-2 border-slate-200 flex justify-between items-center print:bg-white print:border-slate-800">
-        <div className="flex items-center gap-4 flex-1">
-          <div className="w-10 h-10 bg-slate-200/60 rounded-xl flex items-center justify-center font-black text-lg text-slate-500 print:hidden">
+      <div className="bg-[#F8F9FA] px-5 sm:px-6 py-3.5 sm:py-4 border-b-2 border-slate-200 flex justify-between items-center gap-3 print:bg-white print:border-slate-800">
+        <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
+          <div className="w-10 h-10 bg-slate-200/60 rounded-xl flex items-center justify-center font-black text-lg text-slate-500 shrink-0 print:hidden">
             {itemNumber}
           </div>
           <input
             type="text"
             value={item.title}
             onChange={(e) => updateItem(item.id, 'title', e.target.value)}
-            className="bg-transparent font-display font-black text-lg sm:text-xl text-[#0F172A] focus:outline-none focus:border-b-2 focus:border-[#0F172A] w-3/4 sm:w-1/2 print:border-none print:w-auto"
+            className="bg-transparent font-display font-black text-lg sm:text-xl text-[#0F172A] focus:outline-none focus:border-b-2 focus:border-[#0F172A] flex-1 min-w-0 max-w-md print:border-none print:w-auto"
             placeholder="اسم البند (مثال: شباك المطبخ)"
           />
+          {isCollapsed && (
+            <div className="hidden sm:flex items-center gap-2 shrink-0 print:hidden">
+              <span className="text-[11px] font-bold bg-slate-200/70 text-slate-700 px-2.5 py-1 rounded-lg font-mono" dir="ltr">
+                {item.width || 0}×{item.height || 0} سم
+              </span>
+              <span className="text-xs font-black bg-[#0F172A] text-[#FACC15] px-2.5 py-1 rounded-lg font-mono">
+                {formatCurrency(item.itemTotal)}
+              </span>
+            </div>
+          )}
         </div>
-        <button 
-          onClick={() => removeItem(item.id)}
-          className="text-red-500 hover:text-red-700 p-2.5 rounded-full hover:bg-red-50 transition print:hidden cursor-pointer"
-          title="حذف البند"
-        >
-          <Trash2 size={20} />
-        </button>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 print:hidden">
+          <button
+            type="button"
+            onClick={handleToggleCollapse}
+            aria-expanded={!isCollapsed}
+            aria-label={isCollapsed ? 'توسيع البند' : 'تصغير البند'}
+            className="h-9 px-2.5 sm:px-3 rounded-xl bg-white hover:bg-slate-100 text-[#0F172A] border border-slate-200/90 shadow-2xs transition-colors flex items-center gap-1 text-xs font-black cursor-pointer active:scale-95"
+            title={isCollapsed ? 'توسيع البند' : 'تصغير البند'}
+          >
+            <span className="hidden sm:inline">{isCollapsed ? 'توسيع' : 'تصغير'}</span>
+            {isCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => removeItem(item.id)}
+            className="text-red-500 hover:text-red-700 p-2 rounded-xl hover:bg-red-50 transition print:hidden cursor-pointer"
+            title="حذف البند"
+          >
+            <Trash2 size={19} />
+          </button>
+        </div>
       </div>
 
-      <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 lg:gap-8">
+      <motion.div
+        initial={false}
+        animate={{
+          height: isCollapsed ? 0 : 'auto',
+          opacity: isCollapsed ? 0 : 1,
+        }}
+        transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+        style={{ overflow: 'hidden' }}
+        className="print:!h-auto print:!opacity-100"
+      >
+        <div className="p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 lg:gap-8">
         {/* المقاسات */}
         <div className="space-y-4">
           <h3 className="font-black text-[#0F172A] border-b-2 border-slate-100 pb-2 text-sm uppercase tracking-wider">المقاسات والكمية</h3>
@@ -524,6 +594,7 @@ const ItemCard: React.FC<Props> = ({ item, index, updateItem, removeItem, toggle
           </div>
         </div>
       </div>
+      </motion.div>
     </motion.div>
   );
 };

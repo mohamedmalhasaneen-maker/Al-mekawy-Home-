@@ -1,4 +1,5 @@
-import { FileText, Percent, Coins, NotebookPen, BadgePercent, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { FileText, Percent, Coins, NotebookPen, BadgePercent, Plus, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
 import { CalculationResult, CustomerInfo } from '../types';
 import { motion } from 'motion/react';
 
@@ -34,25 +35,67 @@ export default function SummaryBox({ calculations, customer, onChange, formatCur
   // Calculate final price: Subtotal - Discount + Total Notes Amount
   const finalPrice = Math.max(0, calculations.totalPrice - discountAmount + totalNotesAmount);
 
+  const [isDetailsCollapsed, setIsDetailsCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('almekawy_section_notes_collapsed');
+      return saved ? JSON.parse(saved) : false;
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleDetailsCollapse = () => {
+    const next = !isDetailsCollapsed;
+    setIsDetailsCollapsed(next);
+    try {
+      localStorage.setItem('almekawy_section_notes_collapsed', JSON.stringify(next));
+    } catch {}
+  };
+
   return (
     <motion.div 
-      initial={{ opacity: 0, y: 30 }}
+      initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       className="mt-6 md:mt-12 bg-[#F1F5F9] border-2 border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-10 relative overflow-hidden print:hidden flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6 md:gap-8"
     >
       {/* القسم التفاعلي للخصومات والملاحظات */}
       <div className="flex-1 min-w-0 space-y-4 sm:space-y-6 text-right w-full">
-        <div>
-          <h3 className="text-xs font-black uppercase tracking-widest text-[#0F172A] mb-1 font-display flex items-center gap-2">
-            <NotebookPen size={16} />
-            خيارات التخفيض والملاحظات الإضافية
-          </h3>
-          <p className="text-slate-500 text-xs">
-            تحكّم في ميزانية المعاملة بالكامل؛ طبّق نسب خصم دقيقة أو مبالغ مقطوعة واكتب ملاحظات الفنيين شاملة التكلفة الإضافية.
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-black uppercase tracking-widest text-[#0F172A] mb-1 font-display flex items-center gap-2">
+              <NotebookPen size={16} />
+              خيارات التخفيض والملاحظات الإضافية
+            </h3>
+            {!isDetailsCollapsed && (
+              <p className="text-slate-500 text-xs">
+                تحكّم في ميزانية المعاملة بالكامل؛ طبّق نسب خصم دقيقة أو مبالغ مقطوعة واكتب ملاحظات الفنيين شاملة التكلفة الإضافية.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={toggleDetailsCollapse}
+            aria-expanded={!isDetailsCollapsed}
+            aria-label={isDetailsCollapsed ? 'توسيع الخيارات والملاحظات' : 'تصغير الخيارات والملاحظات'}
+            className="h-8 px-2.5 rounded-xl bg-white hover:bg-slate-200/80 text-[#0F172A] border border-slate-200 transition-colors flex items-center gap-1 text-xs font-black cursor-pointer shrink-0 active:scale-95"
+            title={isDetailsCollapsed ? 'توسيع الخيارات والملاحظات' : 'تصغير الخيارات والملاحظات'}
+          >
+            <span>{isDetailsCollapsed ? 'توسيع' : 'تصغير'}</span>
+            {isDetailsCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+          </button>
         </div>
 
+        <motion.div
+          initial={false}
+          animate={{
+            height: isDetailsCollapsed ? 0 : 'auto',
+            opacity: isDetailsCollapsed ? 0 : 1,
+          }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          style={{ overflow: 'hidden' }}
+          className="space-y-4 sm:space-y-6"
+        >
         {/* 1. الخصم المباشر التفاعلي */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4 bg-white p-4 sm:p-5 rounded-2xl border border-slate-150/80 shadow-sm">
           <div>
@@ -233,6 +276,7 @@ export default function SummaryBox({ calculations, customer, onChange, formatCur
             </button>
           </div>
         </div>
+        </motion.div>
       </div>
       
       {/* مربع ملخص الحساب الكلي */}

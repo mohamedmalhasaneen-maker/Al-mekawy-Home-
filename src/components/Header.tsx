@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Phone, MessageCircle, Facebook, Instagram, Settings, Sun, Moon, FileText, Save, Check, Globe, Users, Images } from 'lucide-react';
+import { MessageCircle, Facebook, Instagram, Settings, FileText, Save, Check, Users, Images } from 'lucide-react';
 import { motion } from 'motion/react';
 import logoUrl from '../assets/images/almekawy_logo_1780823019540.png';
 import { ContactSelectModal } from './ContactSelectModal';
+import { UnifiedContactButton } from './UnifiedContactButton';
 import { ConnectionStatusBadge } from './pwa/ConnectionStatusBadge';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
 import { SyncStatusSnapshot } from '../pwa/syncEngine';
@@ -59,25 +60,25 @@ export default function Header({
     <header className="bg-[#0F172A] text-white py-6 border-b-4 border-[#FACC15] shadow-lg print:hidden">
       <div className="max-w-5xl mx-auto px-4 flex flex-col gap-6 text-right">
         {/* Brand Area and dense links line */}
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-6">
+        <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-6">
           <motion.div 
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-4 text-right w-full lg:w-auto"
+            className="flex items-center gap-4 text-right shrink-0"
           >
             <img 
               src={logoUrl} 
               alt="Al-mekawy Home Logo" 
-              className="w-16 h-16 rounded-2xl border-2 border-[#FACC15] object-cover shadow-md print:border-slate-800"
+              className="w-16 h-16 rounded-2xl border-2 border-[#FACC15] object-cover shadow-md print:border-slate-800 shrink-0"
               referrerPolicy="no-referrer"
             />
-            <div className="text-right">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-none font-display text-white print:text-[#0F172A] flex items-center gap-2">
-                Al-Mekawy Home
-                <span className="text-xs font-black bg-[#FACC15] text-[#0F172A] px-2 py-0.5 rounded-md">المكاوي هوم</span>
+            <div className="text-right min-w-0">
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight leading-snug font-display text-white print:text-[#0F172A] flex items-center gap-2 flex-wrap">
+                <span className="whitespace-nowrap">Al-Mekawy Home</span>
+                <span className="text-xs font-black bg-[#FACC15] text-[#0F172A] px-2 py-0.5 rounded-md whitespace-nowrap">المكاوي هوم</span>
               </h1>
-              <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                <p className="text-[#94A3B8] text-[10px] sm:text-xs font-bold tracking-widest uppercase print:text-slate-500">UPVC WINDOWS & DOORS SOLUTIONS</p>
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <p className="text-[#94A3B8] text-[10px] sm:text-xs font-bold tracking-widest uppercase print:text-slate-500 whitespace-nowrap">UPVC WINDOWS & DOORS SOLUTIONS</p>
                 {syncStatus && <ConnectionStatusBadge syncStatus={syncStatus} onSyncNow={onSyncNow} />}
               </div>
             </div>
@@ -86,7 +87,7 @@ export default function Header({
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto text-right justify-start lg:justify-end"
+            className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full xl:w-auto text-right justify-start xl:justify-end min-w-0"
           >
             {/* Save current Quote button */}
             <button
@@ -142,11 +143,10 @@ export default function Header({
               href="https://almekawy-home-official.vercel.app/"
               target="_blank"
               rel="noopener noreferrer"
-              className="bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 hover:from-amber-600 hover:to-yellow-500 text-[#0F172A] font-extrabold text-xs px-3.5 py-2.5 rounded-xl transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-md shadow-amber-950/20 group/btn border border-yellow-300/40"
-              title="الموقع الرسمي لشركة Al-mekawy Home"
+              className="bg-[#FACC15] hover:bg-yellow-300 text-[#0F172A] font-black text-[11px] px-2.5 py-1.5 rounded-lg transition-colors active:scale-95 cursor-pointer whitespace-nowrap"
+              title="الموقع الرسمي"
             >
-              <Globe size={14} className="text-[#0F172A]" />
-              <span>الموقع الرسمي لشركة Al-mekawy Home</span>
+              الموقع الرسمي
             </a>
 
             {/* Photo Gallery Link Button */}
@@ -175,23 +175,8 @@ export default function Header({
               <span>إعدادات المطور</span>
             </button>
 
-            {/* Phones */}
-            <div className="flex gap-2">
-              <a 
-                href="tel:+201141761261" 
-                className="bg-slate-800 hover:bg-slate-700 text-white font-mono font-bold text-xs px-3 py-2 rounded-xl border border-slate-700/50 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-sm"
-              >
-                <Phone size={12} className="text-[#FACC15]" />
-                <span>01141761261</span>
-              </a>
-              <a 
-                href="tel:+201060524985" 
-                className="bg-slate-800 hover:bg-slate-700 text-white font-mono font-bold text-xs px-3 py-2 rounded-xl border border-slate-700/50 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-sm"
-              >
-                <Phone size={12} className="text-[#FACC15]" />
-                <span>01060524985</span>
-              </a>
-            </div>
+            {/* Unified Contact Phones Button */}
+            <UnifiedContactButton variant="desktop" />
 
             {/* Green WhatsApp Button */}
             <button 
