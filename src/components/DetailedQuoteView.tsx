@@ -1452,10 +1452,13 @@ export default function DetailedQuoteView({
   }, [measureAndComputeScale, calculations, customer, totalPages, autoFit]);
 
   const quoteNumber = React.useMemo(() => {
+    if (customer.quoteNumber?.trim()) {
+      return customer.quoteNumber.trim();
+    }
     const today = new Date();
     const random = Math.floor(100 + Math.random() * 900);
     return `MH-${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}-${random}`;
-  }, []);
+  }, [customer.quoteNumber]);
 
   const discountAmount = React.useMemo(() => {
     const amount =

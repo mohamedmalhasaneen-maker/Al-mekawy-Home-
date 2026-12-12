@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence } from 'motion/react';
-import { ChevronsUp, ChevronsDown } from 'lucide-react';
+import { ChevronsUp, ChevronsDown, Plus } from 'lucide-react';
 import { 
   QuoteItem, 
   CalculatedItem, 
@@ -56,6 +56,7 @@ interface MobileViewProps {
   onToggleItemCollapse?: (id: number) => void;
   onCollapseAllItems?: () => void;
   onExpandAllItems?: () => void;
+  onNewQuote: () => void;
 }
 
 export const MobileView: React.FC<MobileViewProps> = ({
@@ -92,6 +93,7 @@ export const MobileView: React.FC<MobileViewProps> = ({
   onToggleItemCollapse,
   onCollapseAllItems,
   onExpandAllItems,
+  onNewQuote,
 }) => {
   if (activeMainTab === 'quote') {
     return (
@@ -142,6 +144,7 @@ export const MobileView: React.FC<MobileViewProps> = ({
         onSaveQuoteAuto={handleSaveQuoteAuto}
         syncStatus={syncStatus}
         onSyncNow={onSyncNow}
+        onNewQuote={onNewQuote}
       />
 
       {/* Main Container */}
@@ -158,6 +161,7 @@ export const MobileView: React.FC<MobileViewProps> = ({
             onOpenCustomersModal={onOpenCustomers}
             onSaveCustomerToDirectory={handleSaveCustomerFromForm}
             onSelectCustomer={handleSelectCustomer}
+            onNewQuote={onNewQuote}
           />
 
           {/* Items Header */}
@@ -197,24 +201,41 @@ export const MobileView: React.FC<MobileViewProps> = ({
 
           {/* Items List */}
           <div className="space-y-3">
-            <AnimatePresence initial={false}>
-              {calculations.itemsCalculated.map((item, index) => (
-                <MobileItemCard
-                  key={item.id}
-                  item={item}
-                  index={index}
-                  updateItem={updateItem}
-                  removeItem={removeItem}
-                  toggleAddon={toggleAddon}
-                  formatCurrency={formatCurrency}
-                  profiles={profiles}
-                  addons={addons}
-                  onDuplicateItem={onDuplicateItem}
-                  isCollapsed={Boolean(collapsedItemIds[item.id])}
-                  onToggleCollapse={onToggleItemCollapse}
-                />
-              ))}
-            </AnimatePresence>
+            {calculations.itemsCalculated.length === 0 ? (
+              <div className="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-6 text-center space-y-3 shadow-xs">
+                <p className="text-sm font-black text-[#0F172A]">عرض السعر الحالي فارغ</p>
+                <p className="text-xs font-bold text-slate-500">
+                  لا توجد أي بنود مضافة بعد. اضغط على الزر أدناه لإضافة أول بند (شباك أو باب).
+                </p>
+                <button
+                  type="button"
+                  onClick={addNewItem}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-black text-[#FACC15] text-xs font-black shadow transition active:scale-95 cursor-pointer"
+                >
+                  <Plus size={15} />
+                  <span>إضافة أول بند</span>
+                </button>
+              </div>
+            ) : (
+              <AnimatePresence initial={false}>
+                {calculations.itemsCalculated.map((item, index) => (
+                  <MobileItemCard
+                    key={item.id}
+                    item={item}
+                    index={index}
+                    updateItem={updateItem}
+                    removeItem={removeItem}
+                    toggleAddon={toggleAddon}
+                    formatCurrency={formatCurrency}
+                    profiles={profiles}
+                    addons={addons}
+                    onDuplicateItem={onDuplicateItem}
+                    isCollapsed={Boolean(collapsedItemIds[item.id])}
+                    onToggleCollapse={onToggleItemCollapse}
+                  />
+                ))}
+              </AnimatePresence>
+            )}
           </div>
 
           {/* Summary Box */}

@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Plus, Calculator, QrCode, FileText, ChevronsUp, ChevronsDown } from 'lucide-react';
+import { Plus, Calculator, QrCode, FileText, ChevronsUp, ChevronsDown, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { QuoteItem, CalculationResult, CustomerInfo, Profile, Addon, SavedQuote, SavedCustomer } from './types';
@@ -50,6 +50,7 @@ import PasswordModal from './components/PasswordModal';
 import AiMekawyChat from './components/AiMekawyChat';
 import { MobileView } from './components/mobile/MobileView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { NewQuoteConfirmModal } from './components/NewQuoteConfirmModal';
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat('en-US', { 
@@ -57,14 +58,80 @@ const formatCurrency = (value: number) => {
   }).format(value) + ' ج.م';
 };
 
+const generateQuoteNumber = (existingQuotes: SavedQuote[] = [], excludeNumbers: string[] = []): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const prefix = `MH-${y}${m}${d}`;
+
+  const used = new Set<string>(excludeNumbers.filter(Boolean));
+  existingQuotes.forEach((q) => {
+    if (q.quoteNumber) used.add(q.quoteNumber);
+    if (q.customer?.quoteNumber) used.add(q.customer.quoteNumber);
+  });
+
+  let seq = existingQuotes.length + 1;
+  let candidate = `${prefix}-${String(seq).padStart(3, '0')}`;
+  while (used.has(candidate)) {
+    seq += 1;
+    candidate = `${prefix}-${String(seq).padStart(3, '0')}`;
+  }
+  return candidate;
+};
+
+const createEmptyCustomer = (quoteNumber: string): CustomerInfo => ({
+  name: '',
+  phone: '',
+  address: '',
+  date: new Date().toISOString().split('T')[0],
+  deliveryDate: '',
+  discountType: 'cash',
+  discountValue: 0,
+  notes: '',
+  notesAmount: 0,
+  additionalNotes: [],
+  quoteNumber,
+});
+
+const cloneCustomer = (c: CustomerInfo): CustomerInfo => ({
+  ...c,
+  additionalNotes: Array.isArray(c.additionalNotes)
+    ? c.additionalNotes.map((n) => ({ ...n }))
+    : [],
+});
+
+const cloneItems = (list: QuoteItem[]): QuoteItem[] =>
+  list.map((item) => ({
+    ...item,
+    addons: Array.isArray(item.addons) ? [...item.addons] : [],
+  }));
+
+const getQuoteSignature = (c: CustomerInfo, list: QuoteItem[]): string =>
+  JSON.stringify({
+    name: c.name || '',
+    phone: c.phone || '',
+    address: c.address || '',
+    deliveryDate: c.deliveryDate || '',
+    discountType: c.discountType || 'cash',
+    discountValue: c.discountValue || 0,
+    notes: c.notes || '',
+    notesAmount: c.notesAmount || 0,
+    additionalNotes: c.additionalNotes || [],
+    items: list,
+  });
+
 export default function App() {
   const syncStatus = useOfflineSyncState();
   const isDbHydratedRef = useRef(false);
+  const lastSavedSignatureRef = useRef<string | null>(null);
 
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isDevModalOpen, setIsDevModalOpen] = useState(false);
   const [isSavedQuotesModalOpen, setIsSavedQuotesModalOpen] = useState(false);
   const [isCustomersModalOpen, setIsCustomersModalOpen] = useState(false);
+  const [isNewQuoteModalOpen, setIsNewQuoteModalOpen] = useState(false);
+  const [newQuoteNotice, setNewQuoteNotice] = useState<string | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<'quotes' | 'customers' | null>(null);
   const [activeMainTab, setActiveMainTab] = useState<'input' | 'quote'>('input');
   const [collapsedItemIds, setCollapsedItemIds] = useState<Record<number, boolean>>(() => {
@@ -250,12 +317,44 @@ export default function App() {
         setAddons(hydrated.addons);
         setTheme(hydrated.theme);
         if (hydrated.draft) {
-          if (hydrated.draft.customer) setCustomer(hydrated.draft.customer);
-          if (Array.isArray(hydrated.draft.items) && hydrated.draft.items.length > 0) {
-            setItems(hydrated.draft.items);
+          const loadedCustomer: CustomerInfo = hydrated.draft.customer
+            ? {
+                ...hydrated.draft.customer,
+                quoteNumber:
+                  hydrated.draft.customer.quoteNumber ||
+                  generateQuoteNumber(hydrated.quotes),
+              }
+            : createEmptyCustomer(generateQuoteNumber(hydrated.quotes));
+          const loadedItems = Array.isArray(hydrated.draft.items)
+            ? hydrated.draft.items
+            : [];
+
+          setCustomer(loadedCustomer);
+          if (Array.isArray(hydrated.draft.items)) {
+            setItems(loadedItems);
+          }
+          if (hydrated.draft.activeQuoteId) {
+            setActiveQuoteId(hydrated.draft.activeQuoteId);
           }
           if (hydrated.draft.activeMainTab) {
             setActiveMainTab(hydrated.draft.activeMainTab);
+          }
+
+          // If hydrated draft matches an already saved quote, mark clean so New Quote doesn't prompt unnecessarily
+          const matchedSaved = hydrated.quotes.find(
+            (q) =>
+              q.id === hydrated.draft?.activeQuoteId ||
+              (q.quoteNumber && q.quoteNumber === loadedCustomer.quoteNumber)
+          );
+          if (
+            matchedSaved &&
+            getQuoteSignature(matchedSaved.customer, matchedSaved.items) ===
+              getQuoteSignature(loadedCustomer, loadedItems)
+          ) {
+            lastSavedSignatureRef.current = getQuoteSignature(
+              loadedCustomer,
+              loadedItems
+            );
           }
         }
         isDbHydratedRef.current = true;
@@ -373,18 +472,11 @@ export default function App() {
     localStorage.removeItem('almekawy_custom_addons');
   };
 
-  const [customer, setCustomer] = useState<CustomerInfo>({
-    name: '',
-    phone: '',
-    address: '',
-    date: new Date().toISOString().split('T')[0],
-    deliveryDate: '',
-    discountType: 'cash',
-    discountValue: 0,
-    notes: '',
-    notesAmount: 0,
-    additionalNotes: []
-  });
+  const [activeQuoteId, setActiveQuoteId] = useState<string>(() => Date.now().toString());
+
+  const [customer, setCustomer] = useState<CustomerInfo>(() =>
+    createEmptyCustomer(generateQuoteNumber(savedQuotes))
+  );
 
   const [items, setItems] = useState<QuoteItem[]>([
     {
@@ -410,11 +502,12 @@ export default function App() {
         customer,
         items,
         activeMainTab,
+        activeQuoteId,
         updatedAt: Date.now(),
       });
     }, 250);
     return () => clearTimeout(timer);
-  }, [customer, items, activeMainTab]);
+  }, [customer, items, activeMainTab, activeQuoteId]);
 
   const addNewItem = () => {
     setActiveMainTab('input');
@@ -671,16 +764,28 @@ export default function App() {
       return Math.max(0, calculations.totalPrice - discountAmt + totalNotesAmount);
     })();
 
+    const quoteId = activeQuoteId || Date.now().toString();
+    const quoteNumber = customer.quoteNumber?.trim() || generateQuoteNumber(savedQuotes);
+    const clonedCustomer = cloneCustomer({ ...customer, quoteNumber });
+    const clonedItems = cloneItems(items);
+
     const newQuote: SavedQuote = {
-      id: Date.now().toString(),
+      id: quoteId,
+      quoteNumber,
       name: name,
-      customer: customer,
-      items: items,
+      customer: clonedCustomer,
+      items: clonedItems,
       date: new Date().toLocaleDateString('ar-EG'),
       totalPrice: finalPrice,
     };
     const updated = [newQuote, ...savedQuotes.filter(q => q.id !== newQuote.id)];
     setSavedQuotes(updated);
+    setActiveQuoteId(quoteId);
+    if (!customer.quoteNumber) {
+      setCustomer((prev) => ({ ...prev, quoteNumber }));
+    }
+    lastSavedSignatureRef.current = getQuoteSignature(clonedCustomer, clonedItems);
+
     void upsertQuoteInDb(newQuote);
     try {
       localStorage.setItem('almekawy_saved_quotes', JSON.stringify(updated));
@@ -755,9 +860,29 @@ export default function App() {
   };
 
   const handleLoadQuote = (quote: SavedQuote) => {
-    setCustomer(quote.customer);
-    setItems(quote.items);
+    const quoteNumber =
+      quote.quoteNumber ||
+      quote.customer?.quoteNumber ||
+      generateQuoteNumber(savedQuotes);
+    const clonedCustomer = cloneCustomer({
+      ...quote.customer,
+      quoteNumber,
+    });
+    const clonedItems = cloneItems(Array.isArray(quote.items) ? quote.items : []);
+
+    setActiveQuoteId(quote.id);
+    setCustomer(clonedCustomer);
+    setItems(clonedItems);
     setActiveMainTab('input');
+    lastSavedSignatureRef.current = getQuoteSignature(clonedCustomer, clonedItems);
+
+    void saveDraftQuoteState({
+      customer: clonedCustomer,
+      items: clonedItems,
+      activeMainTab: 'input',
+      activeQuoteId: quote.id,
+      updatedAt: Date.now(),
+    });
   };
 
   const handleDeleteQuote = (id: string) => {
@@ -776,7 +901,7 @@ export default function App() {
   const handleSaveQuoteAuto = () => {
     const defaultName = customer.name?.trim() 
       ? `عرض سعر - ${customer.name.trim()}`
-      : `عرض سعر تلقائي - ${new Date().toLocaleDateString('ar-EG')} ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
+      : `عرض سعر ${customer.quoteNumber ? `(${customer.quoteNumber})` : 'تلقائي'} - ${new Date().toLocaleDateString('ar-EG')} ${new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}`;
     handleSaveCurrentQuote(defaultName);
   };
 
@@ -816,6 +941,93 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const executeNewQuote = () => {
+    const existingIds = new Set(savedQuotes.map((q) => q.id));
+    existingIds.add(activeQuoteId);
+    let numericId = Date.now();
+    while (existingIds.has(numericId.toString())) {
+      numericId += 1;
+    }
+    const nextId = numericId.toString();
+
+    const nextQuoteNumber = generateQuoteNumber(savedQuotes, [
+      customer.quoteNumber || '',
+    ]);
+    const freshCustomer = createEmptyCustomer(nextQuoteNumber);
+    const freshItems: QuoteItem[] = [];
+
+    setActiveQuoteId(nextId);
+    setCustomer(freshCustomer);
+    setItems(freshItems);
+    setActiveMainTab('input');
+    setIsNewQuoteModalOpen(false);
+    lastSavedSignatureRef.current = getQuoteSignature(freshCustomer, freshItems);
+
+    // Immediately persist the empty quote draft state so reload or offline keeps the fresh empty quote
+    void saveDraftQuoteState({
+      customer: freshCustomer,
+      items: freshItems,
+      activeMainTab: 'input',
+      activeQuoteId: nextId,
+      updatedAt: Date.now(),
+    });
+
+    setNewQuoteNotice(`تم فتح عرض سعر جديد فارغ برقم ${nextQuoteNumber}`);
+    setTimeout(() => {
+      setNewQuoteNotice((prev) =>
+        prev?.includes(nextQuoteNumber) ? null : prev
+      );
+    }, 3500);
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNewQuote = () => {
+    const isQuoteEmpty =
+      items.length === 0 &&
+      !customer.name?.trim() &&
+      !customer.phone?.trim() &&
+      !customer.address?.trim() &&
+      !customer.deliveryDate?.trim() &&
+      !(customer.discountValue && customer.discountValue > 0) &&
+      !customer.notes?.trim() &&
+      !(customer.notesAmount && customer.notesAmount !== 0) &&
+      (!customer.additionalNotes || customer.additionalNotes.length === 0);
+
+    const isUntouchedDefaultPlaceholder =
+      items.length === 1 &&
+      items[0].title === 'بند رقم 1 (مثال: شباك غرفه)' &&
+      items[0].width === 120 &&
+      items[0].height === 120 &&
+      items[0].addons.length === 0 &&
+      !customer.name?.trim() &&
+      !customer.phone?.trim() &&
+      !customer.address?.trim() &&
+      !customer.deliveryDate?.trim() &&
+      !(customer.discountValue && customer.discountValue > 0) &&
+      !customer.notes?.trim() &&
+      !(customer.notesAmount && customer.notesAmount !== 0) &&
+      (!customer.additionalNotes || customer.additionalNotes.length === 0);
+
+    if (isQuoteEmpty || isUntouchedDefaultPlaceholder) {
+      executeNewQuote();
+      return;
+    }
+
+    const currentSignature = getQuoteSignature(customer, items);
+    if (
+      lastSavedSignatureRef.current &&
+      currentSignature === lastSavedSignatureRef.current
+    ) {
+      // Current quote is already saved with no unsaved edits — open fresh empty quote immediately
+      executeNewQuote();
+      return;
+    }
+
+    // Current quote has unsaved data/edits — open in-app confirmation modal (safe inside iframes)
+    setIsNewQuoteModalOpen(true);
+  };
+
   return (
     <div className={`min-h-screen ${theme === 'dark' ? 'dark-mode' : ''} bg-[#F8F9FA] text-[#1A1A1A] font-sans selection:bg-yellow-200 selection:text-[#0F172A] transition-colors duration-300`} dir="rtl">
       {/* 1. Ground-up Mobile-Dedicated View (Mobile Only < md) */}
@@ -853,6 +1065,7 @@ export default function App() {
         onToggleItemCollapse={toggleItemCollapse}
         onCollapseAllItems={collapseAllItems}
         onExpandAllItems={expandAllItems}
+        onNewQuote={handleNewQuote}
       />
 
       {/* 2. Desktop-Dedicated View (Desktop Layout >= md, also active for @media print across all viewports) */}
@@ -925,6 +1138,7 @@ export default function App() {
               onOpenCustomersModal={() => setPasswordTarget('customers')}
               onSaveCustomerToDirectory={handleSaveCustomerFromForm}
               onSelectCustomer={handleSelectCustomer}
+              onNewQuote={handleNewQuote}
             />
 
             {calculations.itemsCalculated.length > 0 && (
@@ -961,23 +1175,32 @@ export default function App() {
             )}
 
             <div className="space-y-6 print:hidden">
-              <AnimatePresence initial={false}>
-                {calculations.itemsCalculated.map((item, index) => (
-                  <ItemCard 
-                    key={item.id}
-                    item={item}
-                    index={index}
-                    updateItem={updateItem}
-                    removeItem={removeItem}
-                    toggleAddon={toggleAddon}
-                    formatCurrency={formatCurrency}
-                    profiles={profiles}
-                    addons={addons}
-                    isCollapsed={Boolean(collapsedItemIds[item.id])}
-                    onToggleCollapse={toggleItemCollapse}
-                  />
-                ))}
-              </AnimatePresence>
+              {calculations.itemsCalculated.length === 0 ? (
+                <div className="bg-white rounded-3xl border-2 border-dashed border-slate-300 p-10 text-center space-y-3 shadow-xs">
+                  <p className="text-lg font-black text-[#0F172A]">عرض السعر الحالي فارغ تماماً</p>
+                  <p className="text-sm font-bold text-slate-500 max-w-md mx-auto">
+                    تم تصفير جميع البنود والمساحات والخصومات. أدخل بيانات العميل بالأعلى ثم اضغط «إضافة بند جديد» لبدء الحساب.
+                  </p>
+                </div>
+              ) : (
+                <AnimatePresence initial={false}>
+                  {calculations.itemsCalculated.map((item, index) => (
+                    <ItemCard 
+                      key={item.id}
+                      item={item}
+                      index={index}
+                      updateItem={updateItem}
+                      removeItem={removeItem}
+                      toggleAddon={toggleAddon}
+                      formatCurrency={formatCurrency}
+                      profiles={profiles}
+                      addons={addons}
+                      isCollapsed={Boolean(collapsedItemIds[item.id])}
+                      onToggleCollapse={toggleItemCollapse}
+                    />
+                  ))}
+                </AnimatePresence>
+              )}
             </div>
 
             <div className="mt-10 flex justify-center print:hidden">
@@ -1081,7 +1304,41 @@ export default function App() {
             onRefresh={fetchQuotesFromAllSources}
             isOnline={syncStatus.isOnline}
             queuedEntityIds={syncStatus.queuedEntityIds}
+            onNewQuote={handleNewQuote}
           />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isNewQuoteModalOpen && (
+          <NewQuoteConfirmModal
+            isOpen={isNewQuoteModalOpen}
+            currentQuoteNumber={customer.quoteNumber}
+            currentCustomerName={customer.name}
+            itemsCount={items.length}
+            onSaveAndNew={() => {
+              handleSaveQuoteAuto();
+              executeNewQuote();
+            }}
+            onDiscardAndNew={() => {
+              executeNewQuote();
+            }}
+            onCancel={() => setIsNewQuoteModalOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {newQuoteNotice && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#0F172A] text-[#FACC15] border-2 border-[#FACC15] px-4 py-2.5 rounded-2xl shadow-xl font-black text-xs sm:text-sm flex items-center gap-2 print:hidden whitespace-nowrap"
+          >
+            <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+            <span>{newQuoteNotice}</span>
+          </motion.div>
         )}
       </AnimatePresence>
 

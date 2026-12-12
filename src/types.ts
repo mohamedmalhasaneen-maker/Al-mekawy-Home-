@@ -20,6 +20,7 @@ export interface CustomerInfo {
   notes?: string;
   notesAmount?: number;
   additionalNotes?: NoteItem[];
+  quoteNumber?: string;
 }
 
 export interface Profile {
@@ -62,6 +63,7 @@ export interface CalculatedItem extends QuoteItem {
 
 export interface SavedQuote {
   id: string;
+  quoteNumber?: string;
   name: string;
   customer: CustomerInfo;
   items: QuoteItem[];

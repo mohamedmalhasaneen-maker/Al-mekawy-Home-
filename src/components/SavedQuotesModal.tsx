@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Save, Trash2, FolderOpen, Calendar, User, FileText, Check, AlertCircle, RefreshCw, Cloud, Search, Clock } from 'lucide-react';
+import { X, Save, Trash2, FolderOpen, Calendar, User, FileText, Check, AlertCircle, RefreshCw, Cloud, Search, Clock, Plus } from 'lucide-react';
 import { SavedQuote } from '../types';
 
 interface SavedQuotesModalProps {
@@ -15,6 +15,7 @@ interface SavedQuotesModalProps {
   onRefresh: () => void;
   isOnline?: boolean;
   queuedEntityIds?: string[];
+  onNewQuote?: () => void;
 }
 
 export default function SavedQuotesModal({
@@ -29,6 +30,7 @@ export default function SavedQuotesModal({
   onRefresh,
   isOnline = true,
   queuedEntityIds = [],
+  onNewQuote,
 }: SavedQuotesModalProps) {
   const [newQuoteName, setNewQuoteName] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,7 +47,8 @@ export default function SavedQuotesModal({
       const matchCust = (quote.customer?.name || '').toLowerCase().includes(q);
       const matchPhone = (quote.customer?.phone || '').toLowerCase().includes(q);
       const matchDate = (quote.date || '').toLowerCase().includes(q);
-      return matchName || matchCust || matchPhone || matchDate;
+      const matchNum = (quote.quoteNumber || quote.customer?.quoteNumber || '').toLowerCase().includes(q);
+      return matchName || matchCust || matchPhone || matchDate || matchNum;
     });
   }, [savedQuotes, searchQuery]);
 
@@ -141,10 +144,25 @@ export default function SavedQuotesModal({
           
           {/* Section: Save Current Quote */}
           <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-4">
-            <h4 className="text-slate-800 font-extrabold text-sm flex items-center gap-2 border-b border-slate-200/50 pb-2.5">
-              <Save size={16} className="text-slate-500" />
-              <span>حفظ عرض السعر الحالي</span>
-            </h4>
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200/50 pb-2.5">
+              <h4 className="text-slate-800 font-extrabold text-sm flex items-center gap-2">
+                <Save size={16} className="text-slate-500" />
+                <span>حفظ عرض السعر الحالي</span>
+              </h4>
+              {onNewQuote && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNewQuote();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-[#0F172A] text-xs font-black flex items-center gap-1 transition active:scale-95 cursor-pointer"
+                >
+                  <Plus size={14} className="stroke-[3]" />
+                  <span>فتح عرض سعر جديد</span>
+                </button>
+              )}
+            </div>
             
             <form onSubmit={handleSave} className="flex flex-col sm:flex-row gap-3">
               <div className="flex-1">
@@ -227,6 +245,11 @@ export default function SavedQuotesModal({
                         <div className="space-y-1.5 flex-1 text-right">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-black text-[#0F172A] text-sm sm:text-base">{quote.name}</span>
+                            {(quote.quoteNumber || quote.customer?.quoteNumber) && (
+                              <span className="text-[10px] sm:text-xs font-mono font-black bg-[#0F172A] text-[#FACC15] px-2 py-0.5 rounded-lg" dir="ltr">
+                                {quote.quoteNumber || quote.customer?.quoteNumber}
+                              </span>
+                            )}
                             <span className="text-[10px] sm:text-xs bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-lg flex items-center gap-1">
                               <Calendar size={11} />
                               {quote.date}

@@ -16,7 +16,8 @@ import {
   ShieldCheck, 
   ChevronLeft,
   Facebook,
-  Instagram 
+  Instagram,
+  Plus
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import logoUrl from '../../assets/images/almekawy_logo_1780823019540.png';
@@ -50,6 +51,7 @@ interface MobileHeaderProps {
   onSaveQuoteAuto: () => void;
   syncStatus?: SyncStatusSnapshot;
   onSyncNow?: () => void;
+  onNewQuote: () => void;
 }
 
 export const MobileHeader: React.FC<MobileHeaderProps> = ({
@@ -64,6 +66,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
   onSaveQuoteAuto,
   syncStatus,
   onSyncNow,
+  onNewQuote,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -241,6 +244,23 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">
                     قوائم النظام والحسابات
                   </p>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsDrawerOpen(false);
+                      onNewQuote();
+                    }}
+                    className="w-full p-3 bg-amber-500/20 border border-amber-500/30 hover:bg-amber-500/30 text-amber-200 rounded-2xl font-black text-xs flex items-center justify-between transition active:scale-98"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Plus size={16} className="text-amber-400 stroke-[3]" />
+                      <span>عرض سعر جديد</span>
+                    </div>
+                    <span className="bg-amber-500 text-[#0F172A] text-[10px] font-black px-2 py-0.5 rounded-lg">
+                      جديد
+                    </span>
+                  </button>
 
                   <button
                     type="button"

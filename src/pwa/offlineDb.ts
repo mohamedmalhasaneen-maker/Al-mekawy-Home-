@@ -30,6 +30,7 @@ export interface DraftQuoteState {
   customer: CustomerInfo;
   items: QuoteItem[];
   activeMainTab?: 'input' | 'quote';
+  activeQuoteId?: string;
   updatedAt: number;
 }
 

@@ -9,7 +9,8 @@ import {
   Users, 
   ChevronDown, 
   ChevronUp, 
-  UserCheck 
+  UserCheck,
+  Plus
 } from 'lucide-react';
 import { CustomerInfo, SavedCustomer } from '../../types';
 import { normalizePhoneNumber } from '../../firebase';
@@ -22,6 +23,7 @@ interface MobileCustomerFormProps {
   onOpenCustomersModal?: () => void;
   onSaveCustomerToDirectory?: () => Promise<void>;
   onSelectCustomer?: (customer: SavedCustomer) => void;
+  onNewQuote?: () => void;
 }
 
 export const MobileCustomerForm: React.FC<MobileCustomerFormProps> = ({
@@ -30,7 +32,8 @@ export const MobileCustomerForm: React.FC<MobileCustomerFormProps> = ({
   savedCustomers = [],
   onOpenCustomersModal,
   onSaveCustomerToDirectory,
-  onSelectCustomer
+  onSelectCustomer,
+  onNewQuote
 }) => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -111,16 +114,35 @@ export const MobileCustomerForm: React.FC<MobileCustomerFormProps> = ({
         onClick={toggleCustomerOpen}
         className="bg-slate-900 text-white p-3.5 flex items-center justify-between cursor-pointer border-b-2 border-[#FACC15]"
       >
-        <div className="flex items-center gap-2">
-          <User className="text-[#FACC15]" size={18} />
+        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+          <User className="text-[#FACC15] shrink-0" size={18} />
           <span className="font-black text-xs sm:text-sm">بيانات العميل والمعاينة</span>
+          {customer.quoteNumber && (
+            <span className="bg-slate-800 text-[#FACC15] text-[10px] font-mono font-black px-1.5 py-0.5 rounded-md border border-slate-700" dir="ltr">
+              {customer.quoteNumber}
+            </span>
+          )}
           {customer.name?.trim() && (
-            <span className="bg-emerald-500 text-white text-[10px] font-bold px-2 py-0.2 rounded-md truncate max-w-[120px]">
+            <span className="bg-emerald-500 text-white text-[10px] font-bold px-2 py-0.2 rounded-md truncate max-w-[100px]">
               {customer.name}
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onNewQuote && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onNewQuote();
+              }}
+              className="text-[10px] font-black bg-amber-500 hover:bg-amber-600 text-[#0F172A] px-2 py-1 rounded-lg flex items-center gap-1 cursor-pointer active:scale-95"
+              title="فتح عرض سعر جديد"
+            >
+              <Plus size={12} className="stroke-[3]" />
+              <span>عرض جديد</span>
+            </button>
+          )}
           {onOpenCustomersModal && (
             <button
               type="button"
@@ -128,7 +150,7 @@ export const MobileCustomerForm: React.FC<MobileCustomerFormProps> = ({
                 e.stopPropagation();
                 onOpenCustomersModal();
               }}
-              className="text-[10px] font-black bg-emerald-700 hover:bg-emerald-800 text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+              className="text-[10px] font-black bg-emerald-700 hover:bg-emerald-800 text-white px-2 py-1 rounded-lg flex items-center gap-1"
             >
               <Users size={12} />
               <span>الدليل</span>

@@ -13,7 +13,8 @@ import {
   ChevronUp,
   Sparkles,
   Search,
-  ExternalLink
+  ExternalLink,
+  Plus
 } from 'lucide-react';
 import { CustomerInfo, SavedCustomer } from '../types';
 import { normalizePhoneNumber } from '../firebase';
@@ -26,6 +27,7 @@ interface Props {
   onOpenCustomersModal?: () => void;
   onSaveCustomerToDirectory?: () => Promise<void>;
   onSelectCustomer?: (customer: SavedCustomer) => void;
+  onNewQuote?: () => void;
 }
 
 export default function CustomerForm({ 
@@ -34,7 +36,8 @@ export default function CustomerForm({
   savedCustomers = [], 
   onOpenCustomersModal, 
   onSaveCustomerToDirectory,
-  onSelectCustomer 
+  onSelectCustomer,
+  onNewQuote 
 }: Props) {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -126,6 +129,11 @@ export default function CustomerForm({
             <h2 className="text-2xl font-display font-black text-[#0F172A] flex items-center gap-3 flex-wrap">
               <User className="text-[#0F172A] shrink-0" size={26} />
               <span>بيانات العميل والمشروع</span>
+              {customer.quoteNumber && (
+                <span className="text-xs font-mono font-black bg-slate-100 text-[#0F172A] border border-slate-200 px-2.5 py-0.5 rounded-lg" dir="ltr">
+                  {customer.quoteNumber}
+                </span>
+              )}
               {isCollapsed && customer.name?.trim() && (
                 <span className="text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-lg">
                   {customer.name.trim()}
@@ -140,12 +148,23 @@ export default function CustomerForm({
           </div>
         </div>
 
-        {/* Action Status Badge + Collapse Toggle */}
+        {/* Action Status Badge + New Quote + Collapse Toggle */}
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <div className="hidden sm:flex items-center gap-1.5 py-1.5 px-3.5 bg-green-50 text-green-700 rounded-full text-xs font-black border border-green-200">
             <CheckCircle2 size={14} />
             جاهز للطباعة بالتفاصيل
           </div>
+          {onNewQuote && (
+            <button
+              type="button"
+              onClick={onNewQuote}
+              className="h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-[#0F172A] font-black text-xs transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-sm"
+              title="فتح عرض سعر جديد وتصفير الحقول الحالية"
+            >
+              <Plus size={14} className="stroke-[3]" />
+              <span>فتح عرض سعر جديد</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleCollapse}
