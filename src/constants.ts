@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Profile, Addon } from './types';
+import { Profile, Addon, WpcSettings } from './types';
 
 export const PROFILES: Record<string, Profile> = {
   newline: { id: 'newline', name: 'نيولاين (مصري اقتصادي)', price: 3400 },
@@ -39,3 +39,34 @@ export const GLASS_TYPES = [
 export const OPENING_TYPES = [
   'مفصلي', 'جرار', 'قلاب', 'ثابت'
 ];
+
+export const DEFAULT_WPC_SETTINGS: WpcSettings = {
+  standardSizes: {
+    '70x215': { id: '70x215', label: '70 × 215 سم', width: 70, height: 215, extraPrice: 0 },
+    '80x215': { id: '80x215', label: '80 × 215 سم', width: 80, height: 215, extraPrice: 0 },
+    '90x215': { id: '90x215', label: '90 × 215 سم', width: 90, height: 215, extraPrice: 0 },
+  },
+  packages: {
+    full: {
+      id: 'full',
+      name: 'باقة شاملة (نقل + تركيب + إكسسوارات)',
+      description: 'شامل النقل والتركيب والإكسسوارات',
+      price: 9000,
+    },
+    basic: {
+      id: 'basic',
+      name: 'باقة أساسية (الباب فقط)',
+      description: 'بدون نقل أو تركيب أو إكسسوارات',
+      price: 7000,
+    },
+  },
+  addons: {
+    accessories: { id: 'accessories', name: 'إكسسوارات', price: 950 },
+    engraving: { id: 'engraving', name: 'حفر', price: 650 },
+    printing: { id: 'printing', name: 'طباعة', price: 500 },
+    customSize: { id: 'customSize', name: 'مقاس خاص', price: 600 },
+    singleCladding: { id: 'singleCladding', name: 'تجليدة سنجل', price: 900 },
+    doubleCladding: { id: 'doubleCladding', name: 'تجليدة دبل داخلي وخارجي', price: 1800 },
+  },
+};
+

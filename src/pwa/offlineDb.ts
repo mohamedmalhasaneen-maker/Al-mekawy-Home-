@@ -161,7 +161,7 @@ function getAllFromStore<T>(storeName: string): Promise<T[]> {
 
 // ---------------- Security Guard ----------------
 // Strictly ensure sensitive secrets/passwords/tokens are NEVER stored in IndexedDB
-const FORBIDDEN_SETTING_KEYS = ['password', 'pin', 'secret', 'token', 'api_key', 'apikey', 'dev_authorized', '662006'];
+const FORBIDDEN_SETTING_KEYS = ['password', 'pin', 'secret', 'token', 'api_key', 'apikey', 'dev_authorized', '272007', '662006'];
 
 function isSafeSettingKey(key: string): boolean {
   const lower = key.toLowerCase();

@@ -1,9 +1,24 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { Plus, Calculator, QrCode, FileText, ChevronsUp, ChevronsDown, CheckCircle2 } from 'lucide-react';
+import { Plus, Calculator, QrCode, FileText, ChevronsUp, ChevronsDown, CheckCircle2, DoorClosed } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
-import { QuoteItem, CalculationResult, CustomerInfo, Profile, Addon, SavedQuote, SavedCustomer } from './types';
-import { PROFILES, ADDONS } from './constants';
+import {
+  QuoteItem,
+  CalculationResult,
+  CustomerInfo,
+  Profile,
+  Addon,
+  SavedQuote,
+  SavedCustomer,
+  QuoteSystemType,
+  WpcSettings,
+  WpcDoorItem,
+  CalculatedWpcDoor,
+  WpcCalculationResult,
+  SavedWpcQuote,
+  WpcAddonId,
+} from './types';
+import { PROFILES, ADDONS, DEFAULT_WPC_SETTINGS } from './constants';
 import { DevSettingsModal } from './components/DevSettingsModal';
 import { 
   fetchQuotesFromCloud, 
@@ -22,6 +37,7 @@ import {
   upsertCustomerInDb,
   deleteCustomerInDb,
   replaceAllCustomersInDb,
+  getSetting,
   setSetting,
   warmCoreBrandAssets,
   getOfflineQueue,
@@ -51,6 +67,8 @@ import AiMekawyChat from './components/AiMekawyChat';
 import { MobileView } from './components/mobile/MobileView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { NewQuoteConfirmModal } from './components/NewQuoteConfirmModal';
+import { WpcSectionView } from './components/wpc/WpcSectionView';
+import { DetailedWpcQuoteView } from './components/wpc/DetailedWpcQuoteView';
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat('en-US', { 
@@ -80,6 +98,51 @@ const generateQuoteNumber = (existingQuotes: SavedQuote[] = [], excludeNumbers: 
   return candidate;
 };
 
+const generateWpcQuoteNumber = (existingQuotes: SavedWpcQuote[] = [], excludeNumbers: string[] = []): string => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const prefix = `WPC-${y}${m}${d}`;
+
+  const used = new Set<string>(excludeNumbers.filter(Boolean));
+  existingQuotes.forEach((q) => {
+    if (q.quoteNumber) used.add(q.quoteNumber);
+    if (q.customer?.quoteNumber) used.add(q.customer.quoteNumber);
+  });
+
+  let seq = existingQuotes.length + 1;
+  let candidate = `${prefix}-${String(seq).padStart(3, '0')}`;
+  while (used.has(candidate)) {
+    seq += 1;
+    candidate = `${prefix}-${String(seq).padStart(3, '0')}`;
+  }
+  return candidate;
+};
+
+const mergeWpcSettings = (raw?: Partial<WpcSettings> | null): WpcSettings => {
+  if (!raw) return DEFAULT_WPC_SETTINGS;
+  return {
+    standardSizes: {
+      '70x215': { ...DEFAULT_WPC_SETTINGS.standardSizes['70x215'], ...(raw.standardSizes?.['70x215'] || {}) },
+      '80x215': { ...DEFAULT_WPC_SETTINGS.standardSizes['80x215'], ...(raw.standardSizes?.['80x215'] || {}) },
+      '90x215': { ...DEFAULT_WPC_SETTINGS.standardSizes['90x215'], ...(raw.standardSizes?.['90x215'] || {}) },
+    },
+    packages: {
+      full: { ...DEFAULT_WPC_SETTINGS.packages.full, ...(raw.packages?.full || {}) },
+      basic: { ...DEFAULT_WPC_SETTINGS.packages.basic, ...(raw.packages?.basic || {}) },
+    },
+    addons: {
+      accessories: { ...DEFAULT_WPC_SETTINGS.addons.accessories, ...(raw.addons?.accessories || {}) },
+      engraving: { ...DEFAULT_WPC_SETTINGS.addons.engraving, ...(raw.addons?.engraving || {}) },
+      printing: { ...DEFAULT_WPC_SETTINGS.addons.printing, ...(raw.addons?.printing || {}) },
+      customSize: { ...DEFAULT_WPC_SETTINGS.addons.customSize, ...(raw.addons?.customSize || {}) },
+      singleCladding: { ...DEFAULT_WPC_SETTINGS.addons.singleCladding, ...(raw.addons?.singleCladding || {}) },
+      doubleCladding: { ...DEFAULT_WPC_SETTINGS.addons.doubleCladding, ...(raw.addons?.doubleCladding || {}) },
+    },
+  };
+};
+
 const createEmptyCustomer = (quoteNumber: string): CustomerInfo => ({
   name: '',
   phone: '',
@@ -107,6 +170,37 @@ const cloneItems = (list: QuoteItem[]): QuoteItem[] =>
     addons: Array.isArray(item.addons) ? [...item.addons] : [],
   }));
 
+const normalizeWpcDoorState = (door: WpcDoorItem): WpcDoorItem => {
+  const rawAddons = Array.isArray(door.addons) ? door.addons : [];
+  let nextAddons = Array.from(new Set(rawAddons));
+
+  if (door.sizeType === 'custom') {
+    if (!nextAddons.includes('customSize')) {
+      nextAddons.push('customSize');
+    }
+  } else {
+    nextAddons = nextAddons.filter((a) => a !== 'customSize');
+  }
+
+  if (nextAddons.includes('singleCladding') && nextAddons.includes('doubleCladding')) {
+    nextAddons = nextAddons.filter((a) => a !== 'singleCladding');
+  }
+
+  if (door.packageType === 'full') {
+    if (!nextAddons.includes('accessories')) {
+      nextAddons = ['accessories', ...nextAddons];
+    }
+  }
+
+  return {
+    ...door,
+    addons: nextAddons,
+  };
+};
+
+const cloneWpcDoors = (list: WpcDoorItem[]): WpcDoorItem[] =>
+  list.map((door) => normalizeWpcDoorState(door));
+
 const getQuoteSignature = (c: CustomerInfo, list: QuoteItem[]): string =>
   JSON.stringify({
     name: c.name || '',
@@ -121,19 +215,43 @@ const getQuoteSignature = (c: CustomerInfo, list: QuoteItem[]): string =>
     items: list,
   });
 
+const getWpcQuoteSignature = (c: CustomerInfo, doors: WpcDoorItem[]): string =>
+  JSON.stringify({
+    name: c.name || '',
+    phone: c.phone || '',
+    address: c.address || '',
+    deliveryDate: c.deliveryDate || '',
+    discountType: c.discountType || 'cash',
+    discountValue: c.discountValue || 0,
+    notes: c.notes || '',
+    notesAmount: c.notesAmount || 0,
+    additionalNotes: c.additionalNotes || [],
+    doors,
+  });
+
 export default function App() {
   const syncStatus = useOfflineSyncState();
   const isDbHydratedRef = useRef(false);
   const lastSavedSignatureRef = useRef<string | null>(null);
+  const lastSavedWpcSignatureRef = useRef<string | null>(null);
 
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isDevModalOpen, setIsDevModalOpen] = useState(false);
   const [isSavedQuotesModalOpen, setIsSavedQuotesModalOpen] = useState(false);
   const [isCustomersModalOpen, setIsCustomersModalOpen] = useState(false);
-  const [isNewQuoteModalOpen, setIsNewQuoteModalOpen] = useState(false);
+  const [newQuoteModalTarget, setNewQuoteModalTarget] = useState<'upvc' | 'wpc' | null>(null);
   const [newQuoteNotice, setNewQuoteNotice] = useState<string | null>(null);
   const [passwordTarget, setPasswordTarget] = useState<'quotes' | 'customers' | null>(null);
+  const [activeSystem, setActiveSystem] = useState<QuoteSystemType>(() => {
+    try {
+      const saved = localStorage.getItem('almekawy_active_system');
+      return saved === 'wpc' ? 'wpc' : 'upvc';
+    } catch {
+      return 'upvc';
+    }
+  });
   const [activeMainTab, setActiveMainTab] = useState<'input' | 'quote'>('input');
+  const [wpcActiveStep, setWpcActiveStep] = useState<'input' | 'quote'>('input');
   const [collapsedItemIds, setCollapsedItemIds] = useState<Record<number, boolean>>(() => {
     try {
       const saved = localStorage.getItem('almekawy_collapsed_items');
@@ -309,7 +427,7 @@ export default function App() {
 
     // 1. Fast local hydration from IndexedDB (works 100% offline)
     initializeAndMigrateStorage()
-      .then((hydrated) => {
+      .then(async (hydrated) => {
         if (!active) return;
         if (hydrated.quotes.length > 0) setSavedQuotes(hydrated.quotes);
         if (hydrated.customers.length > 0) setSavedCustomers(hydrated.customers);
@@ -357,6 +475,47 @@ export default function App() {
             );
           }
         }
+
+        // Hydrate standalone WPC settings, saved quotes, and draft state
+        try {
+          const [storedWpcSettings, storedWpcQuotes, storedWpcDraft] = await Promise.all([
+            getSetting<WpcSettings>('wpc_settings'),
+            getSetting<SavedWpcQuote[]>('wpc_saved_quotes'),
+            getSetting<{
+              customer?: CustomerInfo;
+              doors?: WpcDoorItem[];
+              activeQuoteId?: string;
+              activeStep?: 'input' | 'quote';
+            }>('wpc_draft_state'),
+          ]);
+          if (!active) return;
+          if (storedWpcSettings) {
+            setWpcSettings(mergeWpcSettings(storedWpcSettings));
+          }
+          if (Array.isArray(storedWpcQuotes) && storedWpcQuotes.length > 0) {
+            setSavedWpcQuotes(storedWpcQuotes);
+          }
+          if (storedWpcDraft) {
+            if (storedWpcDraft.customer) {
+              setWpcCustomer({
+                ...storedWpcDraft.customer,
+                quoteNumber:
+                  storedWpcDraft.customer.quoteNumber ||
+                  generateWpcQuoteNumber(storedWpcQuotes || []),
+              });
+            }
+            if (Array.isArray(storedWpcDraft.doors)) {
+              setWpcDoors(storedWpcDraft.doors.map(normalizeWpcDoorState));
+            }
+            if (storedWpcDraft.activeQuoteId) {
+              setWpcActiveQuoteId(storedWpcDraft.activeQuoteId);
+            }
+            if (storedWpcDraft.activeStep) {
+              setWpcActiveStep(storedWpcDraft.activeStep);
+            }
+          }
+        } catch {}
+
         isDbHydratedRef.current = true;
       })
       .catch(() => {
@@ -456,20 +615,44 @@ export default function App() {
     }
   });
 
-  const handleSavePrices = (updatedProfiles: Record<string, Profile>, updatedAddons: Record<string, Addon>) => {
+  const [wpcSettings, setWpcSettings] = useState<WpcSettings>(() => {
+    try {
+      const saved = localStorage.getItem('almekawy_wpc_settings');
+      return saved ? mergeWpcSettings(JSON.parse(saved)) : DEFAULT_WPC_SETTINGS;
+    } catch {
+      return DEFAULT_WPC_SETTINGS;
+    }
+  });
+
+  const handleSavePrices = (
+    updatedProfiles: Record<string, Profile>,
+    updatedAddons: Record<string, Addon>,
+    updatedWpc?: WpcSettings
+  ) => {
     setProfiles(updatedProfiles);
     setAddons(updatedAddons);
     void seedCatalogToDb(updatedProfiles, updatedAddons);
     localStorage.setItem('almekawy_custom_profiles', JSON.stringify(updatedProfiles));
     localStorage.setItem('almekawy_custom_addons', JSON.stringify(updatedAddons));
+    if (updatedWpc) {
+      const merged = mergeWpcSettings(updatedWpc);
+      setWpcSettings(merged);
+      void setSetting('wpc_settings', merged);
+      try {
+        localStorage.setItem('almekawy_wpc_settings', JSON.stringify(merged));
+      } catch {}
+    }
   };
 
   const handleResetPrices = () => {
     setProfiles(PROFILES);
     setAddons(ADDONS);
+    setWpcSettings(DEFAULT_WPC_SETTINGS);
     void seedCatalogToDb(PROFILES, ADDONS);
+    void setSetting('wpc_settings', DEFAULT_WPC_SETTINGS);
     localStorage.removeItem('almekawy_custom_profiles');
     localStorage.removeItem('almekawy_custom_addons');
+    localStorage.removeItem('almekawy_wpc_settings');
   };
 
   const [activeQuoteId, setActiveQuoteId] = useState<string>(() => Date.now().toString());
@@ -494,6 +677,62 @@ export default function App() {
     }
   ]);
 
+  // ---------------- Standalone WPC System State ----------------
+  const [savedWpcQuotes, setSavedWpcQuotes] = useState<SavedWpcQuote[]>(() => {
+    try {
+      const saved = localStorage.getItem('almekawy_wpc_saved_quotes');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [wpcActiveQuoteId, setWpcActiveQuoteId] = useState<string>(() => `wpc_${Date.now()}`);
+
+  const [wpcCustomer, setWpcCustomer] = useState<CustomerInfo>(() => {
+    try {
+      const draftRaw = localStorage.getItem('almekawy_wpc_draft');
+      if (draftRaw) {
+        const parsed = JSON.parse(draftRaw);
+        if (parsed?.customer) {
+          return parsed.customer;
+        }
+      }
+    } catch {}
+    return createEmptyCustomer(generateWpcQuoteNumber(savedWpcQuotes));
+  });
+
+  const [wpcDoors, setWpcDoors] = useState<WpcDoorItem[]>(() => {
+    try {
+      const draftRaw = localStorage.getItem('almekawy_wpc_draft');
+      if (draftRaw) {
+        const parsed = JSON.parse(draftRaw);
+        if (Array.isArray(parsed?.doors)) {
+          return parsed.doors.map(normalizeWpcDoorState);
+        }
+      }
+    } catch {}
+    return [
+      {
+        id: Date.now() + 1,
+        title: 'باب WPC رقم 1 (مثال: باب غرفة)',
+        sizeType: '80x215',
+        packageType: 'full',
+        addons: ['accessories'],
+        quantity: 1,
+      },
+    ];
+  });
+
+  const [wpcCollapsedDoorIds, setWpcCollapsedDoorIds] = useState<Record<number, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('almekawy_wpc_collapsed_doors');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
   // Persist user's active quote draft & selections into IndexedDB automatically (works offline & survives reload)
   useEffect(() => {
     if (!isDbHydratedRef.current) return;
@@ -508,6 +747,29 @@ export default function App() {
     }, 250);
     return () => clearTimeout(timer);
   }, [customer, items, activeMainTab, activeQuoteId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('almekawy_active_system', activeSystem);
+    } catch {}
+  }, [activeSystem]);
+
+  useEffect(() => {
+    const payload = {
+      customer: wpcCustomer,
+      doors: wpcDoors,
+      activeQuoteId: wpcActiveQuoteId,
+      activeStep: wpcActiveStep,
+    };
+    try {
+      localStorage.setItem('almekawy_wpc_draft', JSON.stringify(payload));
+    } catch {}
+    if (!isDbHydratedRef.current) return;
+    const timer = setTimeout(() => {
+      void setSetting('wpc_draft_state', payload);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [wpcCustomer, wpcDoors, wpcActiveQuoteId, wpcActiveStep]);
 
   const addNewItem = () => {
     setActiveMainTab('input');
@@ -591,8 +853,12 @@ export default function App() {
           updatedItem.addons = newAddons;
         }
 
-        // Logical constraints when switching opening mechanism & sash counts (hingePanes)
+        // Logical constraints when switching opening mechanism & sash counts (hingePanes) & extractor fan
         if (field === 'opening') {
+          // Always clear extractor fields when switching opening (clears when leaving قلاب and resets when returning)
+          updatedItem.extractorPresence = undefined;
+          updatedItem.extractorLocation = undefined;
+
           if (value !== 'مفصلي') {
             updatedItem.addons = item.addons.filter(id => 
               id !== 'skewWindow1' && 
@@ -615,6 +881,10 @@ export default function App() {
               );
             }
           }
+        }
+
+        if (field === 'extractorPresence' && value === 'without') {
+          updatedItem.extractorLocation = undefined;
         }
 
         if (field === 'hingePanes') {
@@ -960,7 +1230,7 @@ export default function App() {
     setCustomer(freshCustomer);
     setItems(freshItems);
     setActiveMainTab('input');
-    setIsNewQuoteModalOpen(false);
+    setNewQuoteModalTarget(null);
     lastSavedSignatureRef.current = getQuoteSignature(freshCustomer, freshItems);
 
     // Immediately persist the empty quote draft state so reload or offline keeps the fresh empty quote
@@ -1025,19 +1295,343 @@ export default function App() {
     }
 
     // Current quote has unsaved data/edits — open in-app confirmation modal (safe inside iframes)
-    setIsNewQuoteModalOpen(true);
+    setNewQuoteModalTarget('upvc');
   };
+
+  // ---------------- Standalone WPC Doors Logic & Handlers ----------------
+  const handleWpcCustomerChange = (field: keyof CustomerInfo, value: any) => {
+    setWpcCustomer((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const addNewWpcDoor = () => {
+    setWpcActiveStep('input');
+    setWpcDoors((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        title: `باب WPC رقم ${prev.length + 1}`,
+        sizeType: '80x215',
+        packageType: 'full',
+        addons: ['accessories'],
+        quantity: 1,
+      },
+    ]);
+  };
+
+  const handleDuplicateWpcDoor = (door: CalculatedWpcDoor) => {
+    setWpcActiveStep('input');
+    setWpcDoors((prev) => [
+      ...prev,
+      normalizeWpcDoorState({
+        id: Date.now(),
+        title: `${door.title} (نسخة)`,
+        sizeType: door.sizeType,
+        customWidth: door.customWidth,
+        customHeight: door.customHeight,
+        packageType: door.packageType,
+        addons: [...door.addons],
+        quantity: door.quantity || 1,
+      }),
+    ]);
+  };
+
+  const removeWpcDoor = (id: number) => {
+    setWpcDoors((prev) => prev.filter((d) => d.id !== id));
+  };
+
+  const updateWpcDoor = (id: number, field: string, value: any) => {
+    setWpcDoors((prev) =>
+      prev.map((door) => {
+        if (door.id !== id) return door;
+        const updated: WpcDoorItem = { ...door, [field]: value };
+
+        if (field === 'sizeType') {
+          if (value === 'custom') {
+            if (!updated.addons.includes('customSize')) {
+              updated.addons = [...updated.addons, 'customSize'];
+            }
+          } else {
+            updated.addons = updated.addons.filter((a) => a !== 'customSize');
+          }
+        }
+
+        if (field === 'packageType') {
+          if (value === 'full') {
+            if (!updated.addons.includes('accessories')) {
+              updated.addons = ['accessories', ...updated.addons];
+            }
+          } else if (value === 'basic') {
+            // Clear auto-included accessories when switching out of full package so basic starts clean
+            updated.addons = updated.addons.filter((a) => a !== 'accessories');
+          }
+        }
+
+        return normalizeWpcDoorState(updated);
+      })
+    );
+  };
+
+  const toggleWpcDoorAddon = (doorId: number, addonId: WpcAddonId) => {
+    setWpcDoors((prev) =>
+      prev.map((door) => {
+        if (door.id !== doorId) return door;
+        if (addonId === 'customSize' && door.sizeType === 'custom') {
+          // Locked on automatically while "مقاس آخر" is active
+          return door;
+        }
+        if (addonId === 'accessories' && door.packageType === 'full') {
+          // Mandatory & locked on automatically under "شامل النقل والتركيب والإكسسوارات"
+          return normalizeWpcDoorState(door);
+        }
+        let nextAddons = [...door.addons];
+        if (nextAddons.includes(addonId)) {
+          nextAddons = nextAddons.filter((a) => a !== addonId);
+        } else {
+          if (addonId === 'singleCladding') {
+            nextAddons = nextAddons.filter((a) => a !== 'doubleCladding');
+          } else if (addonId === 'doubleCladding') {
+            nextAddons = nextAddons.filter((a) => a !== 'singleCladding');
+          }
+          nextAddons.push(addonId);
+        }
+        return normalizeWpcDoorState({ ...door, addons: nextAddons });
+      })
+    );
+  };
+
+  const wpcCalculations = useMemo<WpcCalculationResult>(() => {
+    let totalDoorsCount = 0;
+    let totalPrice = 0;
+
+    const doorsCalculated: CalculatedWpcDoor[] = wpcDoors.map((rawDoor) => {
+      const door = normalizeWpcDoorState(rawDoor);
+      const qty = Math.max(1, door.quantity || 1);
+      totalDoorsCount += qty;
+
+      const basePrice = wpcSettings.packages[door.packageType]?.price || 0;
+      const isCustom = door.sizeType === 'custom';
+      const stdSize = !isCustom ? wpcSettings.standardSizes[door.sizeType] : undefined;
+      const sizeExtraPrice = stdSize?.extraPrice || 0;
+      const sizeLabel = isCustom
+        ? `${door.customWidth || 0} × ${door.customHeight || 0} سم (مقاس خاص)`
+        : `${stdSize?.width || 80} × ${stdSize?.height || 215} سم`;
+
+      const uniqueAddons = Array.from(new Set(door.addons));
+      const addonsTotal = uniqueAddons.reduce((sum, id) => {
+        if (id === 'accessories' && door.packageType === 'full') {
+          return sum;
+        }
+        return sum + (wpcSettings.addons[id]?.price || 0);
+      }, 0);
+
+      const unitTotal = basePrice + sizeExtraPrice + addonsTotal;
+      const lineTotal = unitTotal * qty;
+      totalPrice += lineTotal;
+
+      return {
+        ...door,
+        addons: uniqueAddons,
+        quantity: qty,
+        sizeLabel,
+        basePrice,
+        sizeExtraPrice,
+        addonsTotal,
+        unitTotal,
+        lineTotal,
+      };
+    });
+
+    return { doorsCalculated, totalDoorsCount, totalPrice };
+  }, [wpcDoors, wpcSettings]);
+
+  const handleSaveCurrentWpcQuote = (name: string) => {
+    const val = wpcCustomer.discountValue || 0;
+    const type = wpcCustomer.discountType || 'cash';
+    const notesAmt = wpcCustomer.notesAmount || 0;
+    const addSum =
+      wpcCustomer.additionalNotes?.reduce((sum, n) => sum + (n.amount || 0), 0) || 0;
+    const discountAmt =
+      type === 'percentage' ? (wpcCalculations.totalPrice * val) / 100 : val;
+    const finalWpcPrice = Math.max(
+      0,
+      wpcCalculations.totalPrice - discountAmt + notesAmt + addSum
+    );
+
+    const quoteId = wpcActiveQuoteId || `wpc_${Date.now()}`;
+    const quoteNumber =
+      wpcCustomer.quoteNumber?.trim() || generateWpcQuoteNumber(savedWpcQuotes);
+    const clonedCust = cloneCustomer({ ...wpcCustomer, quoteNumber });
+    const clonedDoors = cloneWpcDoors(wpcDoors);
+
+    const newWpcQuote: SavedWpcQuote = {
+      id: quoteId,
+      quoteNumber,
+      name,
+      customer: clonedCust,
+      doors: clonedDoors,
+      date: new Date().toLocaleDateString('ar-EG'),
+      totalPrice: finalWpcPrice,
+    };
+
+    const updated = [newWpcQuote, ...savedWpcQuotes.filter((q) => q.id !== quoteId)];
+    setSavedWpcQuotes(updated);
+    setWpcActiveQuoteId(quoteId);
+    if (!wpcCustomer.quoteNumber) {
+      setWpcCustomer((prev) => ({ ...prev, quoteNumber }));
+    }
+    lastSavedWpcSignatureRef.current = getWpcQuoteSignature(clonedCust, clonedDoors);
+
+    void setSetting('wpc_saved_quotes', updated);
+    try {
+      localStorage.setItem('almekawy_wpc_saved_quotes', JSON.stringify(updated));
+    } catch {}
+
+    if (wpcCustomer.name?.trim()) {
+      void handleSaveCustomer({
+        name: wpcCustomer.name.trim(),
+        phone: (wpcCustomer.phone || '').trim(),
+        address: (wpcCustomer.address || '').trim(),
+      });
+    }
+  };
+
+  const handleSaveWpcQuoteAuto = () => {
+    const defaultName = wpcCustomer.name?.trim()
+      ? `عرض أبواب WPC - ${wpcCustomer.name.trim()}`
+      : `عرض أبواب WPC (${wpcCustomer.quoteNumber || 'تلقائي'}) - ${new Date().toLocaleDateString('ar-EG')}`;
+    handleSaveCurrentWpcQuote(defaultName);
+  };
+
+  const handleLoadWpcQuote = (quote: SavedWpcQuote) => {
+    const clonedCust = cloneCustomer({
+      ...quote.customer,
+      quoteNumber: quote.quoteNumber || quote.customer?.quoteNumber,
+    });
+    const clonedDoors = cloneWpcDoors(Array.isArray(quote.doors) ? quote.doors : []);
+    setWpcActiveQuoteId(quote.id);
+    setWpcCustomer(clonedCust);
+    setWpcDoors(clonedDoors);
+    setActiveSystem('wpc');
+    setWpcActiveStep('input');
+    lastSavedWpcSignatureRef.current = getWpcQuoteSignature(clonedCust, clonedDoors);
+  };
+
+  const handleDeleteWpcQuote = (id: string) => {
+    const updated = savedWpcQuotes.filter((q) => q.id !== id);
+    setSavedWpcQuotes(updated);
+    void setSetting('wpc_saved_quotes', updated);
+    try {
+      localStorage.setItem('almekawy_wpc_saved_quotes', JSON.stringify(updated));
+    } catch {}
+  };
+
+  const executeNewWpcQuote = () => {
+    const nextId = `wpc_${Date.now()}`;
+    const nextQuoteNumber = generateWpcQuoteNumber(savedWpcQuotes, [
+      wpcCustomer.quoteNumber || '',
+    ]);
+    const freshCust = createEmptyCustomer(nextQuoteNumber);
+    const freshDoors: WpcDoorItem[] = [];
+
+    setWpcActiveQuoteId(nextId);
+    setWpcCustomer(freshCust);
+    setWpcDoors(freshDoors);
+    setWpcActiveStep('input');
+    setNewQuoteModalTarget(null);
+    lastSavedWpcSignatureRef.current = getWpcQuoteSignature(freshCust, freshDoors);
+
+    setNewQuoteNotice(`تم فتح عرض أبواب WPC جديد فارغ برقم ${nextQuoteNumber}`);
+    setTimeout(() => {
+      setNewQuoteNotice((prev) => (prev?.includes(nextQuoteNumber) ? null : prev));
+    }, 3500);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNewWpcQuote = () => {
+    const isEmpty =
+      wpcDoors.length === 0 &&
+      !wpcCustomer.name?.trim() &&
+      !wpcCustomer.phone?.trim() &&
+      !wpcCustomer.address?.trim() &&
+      !(wpcCustomer.discountValue && wpcCustomer.discountValue > 0) &&
+      !wpcCustomer.notes?.trim();
+
+    if (isEmpty) {
+      executeNewWpcQuote();
+      return;
+    }
+
+    const sig = getWpcQuoteSignature(wpcCustomer, wpcDoors);
+    if (lastSavedWpcSignatureRef.current && sig === lastSavedWpcSignatureRef.current) {
+      executeNewWpcQuote();
+      return;
+    }
+
+    setNewQuoteModalTarget('wpc');
+  };
+
+  const toggleWpcDoorCollapse = (id: number) => {
+    setWpcCollapsedDoorIds((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        localStorage.setItem('almekawy_wpc_collapsed_doors', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const collapseAllWpcDoors = () => {
+    const next: Record<number, boolean> = {};
+    wpcDoors.forEach((d) => {
+      next[d.id] = true;
+    });
+    setWpcCollapsedDoorIds(next);
+    try {
+      localStorage.setItem('almekawy_wpc_collapsed_doors', JSON.stringify(next));
+    } catch {}
+  };
+
+  const expandAllWpcDoors = () => {
+    setWpcCollapsedDoorIds({});
+    try {
+      localStorage.setItem('almekawy_wpc_collapsed_doors', JSON.stringify({}));
+    } catch {}
+  };
+
+  const handleSelectWpcCustomer = (selected: SavedCustomer) => {
+    setWpcCustomer((prev) => ({
+      ...prev,
+      name: selected.name,
+      phone: selected.phone,
+      address: selected.address || prev.address,
+    }));
+    setWpcActiveStep('input');
+  };
+
+  const handleSaveWpcCustomerFromForm = async () => {
+    if (!wpcCustomer.name?.trim() || !wpcCustomer.phone?.trim()) return;
+    await handleSaveCustomer({
+      name: wpcCustomer.name.trim(),
+      phone: wpcCustomer.phone.trim(),
+      address: wpcCustomer.address?.trim() || '',
+    });
+  };
+
+  const totalSavedQuotesCount = savedQuotes.length + savedWpcQuotes.length;
 
   return (
     <div className={`min-h-screen ${theme === 'dark' ? 'dark-mode' : ''} bg-[#F8F9FA] text-[#1A1A1A] font-sans selection:bg-yellow-200 selection:text-[#0F172A] transition-colors duration-300`} dir="rtl">
       {/* 1. Ground-up Mobile-Dedicated View (Mobile Only < md) */}
       <MobileView
+        activeSystem={activeSystem}
+        setActiveSystem={setActiveSystem}
         customer={customer}
         items={items}
         calculations={calculations}
         profiles={profiles}
         addons={addons}
         savedQuotes={savedQuotes}
+        totalSavedQuotesCount={totalSavedQuotesCount}
         savedCustomers={savedCustomers}
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -1066,6 +1660,25 @@ export default function App() {
         onCollapseAllItems={collapseAllItems}
         onExpandAllItems={expandAllItems}
         onNewQuote={handleNewQuote}
+        wpcActiveStep={wpcActiveStep}
+        setWpcActiveStep={setWpcActiveStep}
+        wpcCustomer={wpcCustomer}
+        onWpcCustomerChange={handleWpcCustomerChange}
+        wpcCalculations={wpcCalculations}
+        wpcSettings={wpcSettings}
+        onAddWpcDoor={addNewWpcDoor}
+        onUpdateWpcDoor={updateWpcDoor}
+        onToggleWpcDoorAddon={toggleWpcDoorAddon}
+        onRemoveWpcDoor={removeWpcDoor}
+        onDuplicateWpcDoor={handleDuplicateWpcDoor}
+        wpcCollapsedDoorIds={wpcCollapsedDoorIds}
+        onToggleWpcDoorCollapse={toggleWpcDoorCollapse}
+        onCollapseAllWpcDoors={collapseAllWpcDoors}
+        onExpandAllWpcDoors={expandAllWpcDoors}
+        onSaveWpcQuoteAuto={handleSaveWpcQuoteAuto}
+        onNewWpcQuote={handleNewWpcQuote}
+        onSelectWpcCustomer={handleSelectWpcCustomer}
+        onSaveWpcCustomerFromForm={handleSaveWpcCustomerFromForm}
       />
 
       {/* 2. Desktop-Dedicated View (Desktop Layout >= md, also active for @media print across all viewports) */}
@@ -1074,176 +1687,288 @@ export default function App() {
           onOpenDevSettings={() => setIsDevModalOpen(true)} 
           theme={theme}
           onToggleTheme={toggleTheme}
-          savedQuotesCount={savedQuotes.length}
+          savedQuotesCount={totalSavedQuotesCount}
           onOpenSavedQuotes={() => setPasswordTarget('quotes')}
-          onSaveQuoteAuto={handleSaveQuoteAuto}
+          onSaveQuoteAuto={activeSystem === 'wpc' ? handleSaveWpcQuoteAuto : handleSaveQuoteAuto}
           customersCount={savedCustomers.length}
           onOpenCustomers={() => setPasswordTarget('customers')}
           syncStatus={syncStatus}
           onSyncNow={syncStatus.triggerManualSync}
         />
 
-        <main className={activeMainTab === 'quote' ? 'w-full max-w-full mx-auto px-0 py-4' : 'max-w-5xl mx-auto px-4 py-12'}>
-          {activeMainTab === 'input' && (
-            <motion.div 
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-white rounded-3xl border-2 border-slate-200 border-r-8 border-r-[#0F172A] p-8 mb-12 print:hidden overflow-hidden relative shadow-sm"
-            >
-              <h2 className="text-2xl font-display font-black text-[#0F172A] mb-4 flex items-center gap-3">
-                <Calculator className="text-[#0F172A]" size={26} />
-                بوابة المكاوي هوم للتسعير التفاعلي
-              </h2>
-              <p className="text-slate-500 leading-relaxed text-base max-w-3xl">
-                أدخل مقاسات الفتحات لديك (العرض والارتفاع بالسنتيمتر)، ثم اختر نوع القطاع والإضافات التي ترغب بها لكل بند. سيقوم النظام تلقائياً بحساب المساحات (المتر المربع) وعرض التكلفة الإجمالية بدقة وبشفافية تامة.
-              </p>
-            </motion.div>
+        <main className={(activeSystem === 'upvc' ? activeMainTab : wpcActiveStep) === 'quote' ? 'w-full max-w-full mx-auto px-0 py-4' : 'max-w-5xl mx-auto px-4 py-10'}>
+          {/* Primary Top Navigation: 2 Main Quote Systems Only */}
+          <div className="px-4 print:hidden mb-4">
+            <div className="max-w-2xl mx-auto bg-slate-200/80 p-1.5 rounded-2xl border border-slate-300/70 shadow-sm grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveSystem('upvc')}
+                className={`py-3 px-4 rounded-xl font-black text-sm transition-all flex items-center justify-center gap-2 cursor-pointer select-none ${
+                  activeSystem === 'upvc'
+                    ? 'bg-[#FACC15] text-[#0F172A] shadow-md'
+                    : 'bg-[#0F172A] text-white hover:bg-slate-800'
+                }`}
+              >
+                <Calculator size={18} />
+                <span>نظام عروض أسعار UPVC</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSystem('wpc')}
+                className={`py-3 px-4 rounded-xl font-black text-sm transition-all flex items-center justify-center gap-2 cursor-pointer select-none ${
+                  activeSystem === 'wpc'
+                    ? 'bg-[#FACC15] text-[#0F172A] shadow-md'
+                    : 'bg-[#0F172A] text-white hover:bg-slate-800'
+                }`}
+              >
+                <DoorClosed size={18} />
+                <span>نظام عروض أسعار WPC</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Active System Sub-Navigation: 2 Steps Only */}
+          {activeSystem === 'upvc' ? (
+            <div className="px-4 print:hidden">
+              <div className={`flex bg-white p-1.5 rounded-2xl ${activeMainTab === 'quote' ? 'mb-4' : 'mb-8'} max-w-xl mx-auto border border-slate-200 shadow-xs justify-between gap-1.5`}>
+                <button
+                  type="button"
+                  onClick={() => setActiveMainTab('input')}
+                  className={`flex-1 py-2.5 px-3 sm:px-5 rounded-xl font-black text-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer select-none ${
+                    activeMainTab === 'input'
+                      ? 'bg-[#0F172A] text-[#FACC15] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
+                  }`}
+                >
+                  <Calculator size={17} />
+                  <span>1. حساب بنود UPVC</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveMainTab('quote')}
+                  className={`flex-1 py-2.5 px-3 sm:px-5 rounded-xl font-black text-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer select-none ${
+                    activeMainTab === 'quote'
+                      ? 'bg-[#0F172A] text-[#FACC15] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
+                  }`}
+                >
+                  <FileText size={17} />
+                  <span>2. معاينة عرض سعر (PDF)</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="px-4 print:hidden">
+              <div className={`flex bg-white p-1.5 rounded-2xl ${wpcActiveStep === 'quote' ? 'mb-4' : 'mb-8'} max-w-xl mx-auto border border-slate-200 shadow-xs justify-between gap-1.5`}>
+                <button
+                  type="button"
+                  onClick={() => setWpcActiveStep('input')}
+                  className={`flex-1 py-2.5 px-3 sm:px-5 rounded-xl font-black text-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer select-none ${
+                    wpcActiveStep === 'input'
+                      ? 'bg-[#0F172A] text-[#FACC15] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
+                  }`}
+                >
+                  <DoorClosed size={17} />
+                  <span>1. تصميم وتعديل أبواب WPC</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWpcActiveStep('quote')}
+                  className={`flex-1 py-2.5 px-3 sm:px-5 rounded-xl font-black text-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer select-none ${
+                    wpcActiveStep === 'quote'
+                      ? 'bg-[#0F172A] text-[#FACC15] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-100'
+                  }`}
+                >
+                  <FileText size={17} />
+                  <span>2. معاينة عرض سعر WPC (PDF)</span>
+                </button>
+              </div>
+            </div>
           )}
 
-          {/* Navigation Tabs for adjacent pages view */}
-          <div className="px-4 print:hidden">
-            <div className={`flex bg-slate-200/60 p-1.5 rounded-2xl ${activeMainTab === 'quote' ? 'mb-4' : 'mb-8'} max-w-xl mx-auto border border-slate-200/80 shadow-inner relative justify-between gap-1.5`}>
-            <button
-              onClick={() => setActiveMainTab('input')}
-              className={`flex-1 py-3 px-3 sm:px-5 rounded-xl font-black text-sm transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer relative z-10 select-none ${
-                activeMainTab === 'input'
-                  ? 'bg-[#0F172A] text-[#FACC15] shadow-md shadow-slate-900/10'
-                  : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-200'
-              }`}
-            >
-              <Calculator size={18} />
-              <span>بيانات العميل وحساب البنود</span>
-            </button>
-            <button
-              onClick={() => setActiveMainTab('quote')}
-              className={`flex-1 py-3 px-3 sm:px-5 rounded-xl font-black text-sm transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer relative z-10 select-none ${
-                activeMainTab === 'quote'
-                  ? 'bg-[#0F172A] text-[#FACC15] shadow-md shadow-slate-900/10'
-                  : 'text-slate-600 hover:text-[#0F172A] hover:bg-slate-200'
-              }`}
-            >
-              <FileText size={18} />
-              <span>عرض السعر التفصيلي (PDF)</span>
-            </button>
-            </div>
-          </div>
-
-          <div className={activeMainTab === 'input' ? 'block' : 'hidden print:hidden'}>
-            <PricingTable profiles={profiles} addons={addons} />
-
-            <CustomerForm 
-              customer={customer} 
-              onChange={handleCustomerChange} 
-              savedCustomers={savedCustomers}
-              onOpenCustomersModal={() => setPasswordTarget('customers')}
-              onSaveCustomerToDirectory={handleSaveCustomerFromForm}
-              onSelectCustomer={handleSelectCustomer}
-              onNewQuote={handleNewQuote}
-            />
-
-            {calculations.itemsCalculated.length > 0 && (
-              <div className="flex items-center justify-between gap-3 mb-4 px-1 print:hidden">
-                <div className="flex items-center gap-2.5">
-                  <span className="bg-[#0F172A] text-[#FACC15] text-xs font-black px-3 py-1.5 rounded-xl shadow-xs">
-                    {calculations.itemsCalculated.length} {calculations.itemsCalculated.length === 1 ? 'بند' : 'بنود'}
-                  </span>
-                  <h3 className="text-sm font-black text-[#0F172A]">قائمة بنود التسعير</h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  {!allItemsCollapsed && (
-                    <button
-                      type="button"
-                      onClick={collapseAllItems}
-                      className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-[#0F172A] border border-slate-200 text-xs font-black flex items-center gap-1.5 shadow-2xs transition cursor-pointer active:scale-95"
-                    >
-                      <ChevronsUp size={15} />
-                      <span>تصغير الكل</span>
-                    </button>
-                  )}
-                  {someItemsCollapsed && (
-                    <button
-                      type="button"
-                      onClick={expandAllItems}
-                      className="px-3 py-1.5 rounded-xl bg-[#0F172A] hover:bg-black text-[#FACC15] text-xs font-black flex items-center gap-1.5 shadow-2xs transition cursor-pointer active:scale-95"
-                    >
-                      <ChevronsDown size={15} />
-                      <span>توسيع الكل</span>
-                    </button>
-                  )}
-                </div>
+          {activeSystem === 'wpc' ? (
+            <>
+              <div className={wpcActiveStep === 'input' ? 'block' : 'hidden print:hidden'}>
+                <WpcSectionView
+                  customer={wpcCustomer}
+                  onCustomerChange={handleWpcCustomerChange}
+                  calculations={wpcCalculations}
+                  wpcSettings={wpcSettings}
+                  onAddDoor={addNewWpcDoor}
+                  onUpdateDoor={updateWpcDoor}
+                  onToggleDoorAddon={toggleWpcDoorAddon}
+                  onRemoveDoor={removeWpcDoor}
+                  onDuplicateDoor={handleDuplicateWpcDoor}
+                  collapsedDoorIds={wpcCollapsedDoorIds}
+                  onToggleDoorCollapse={toggleWpcDoorCollapse}
+                  onCollapseAllDoors={collapseAllWpcDoors}
+                  onExpandAllDoors={expandAllWpcDoors}
+                  formatCurrency={formatCurrency}
+                  onGoToQuotePreview={() => {
+                    setWpcActiveStep('quote');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  onSaveWpcQuoteAuto={handleSaveWpcQuoteAuto}
+                  onNewWpcQuote={handleNewWpcQuote}
+                  savedCustomers={savedCustomers}
+                  onOpenCustomersModal={() => setPasswordTarget('customers')}
+                  onSelectCustomer={handleSelectWpcCustomer}
+                  onSaveCustomerFromForm={handleSaveWpcCustomerFromForm}
+                />
               </div>
-            )}
-
-            <div className="space-y-6 print:hidden">
-              {calculations.itemsCalculated.length === 0 ? (
-                <div className="bg-white rounded-3xl border-2 border-dashed border-slate-300 p-10 text-center space-y-3 shadow-xs">
-                  <p className="text-lg font-black text-[#0F172A]">عرض السعر الحالي فارغ تماماً</p>
-                  <p className="text-sm font-bold text-slate-500 max-w-md mx-auto">
-                    تم تصفير جميع البنود والمساحات والخصومات. أدخل بيانات العميل بالأعلى ثم اضغط «إضافة بند جديد» لبدء الحساب.
+              <div className={wpcActiveStep === 'quote' ? 'block' : 'hidden print:block'}>
+                <ErrorBoundary context="DetailedWpcQuoteView" fallbackTitle="تعذر عرض معاينة عرض سعر أبواب WPC">
+                  <DetailedWpcQuoteView
+                    customer={wpcCustomer}
+                    calculations={wpcCalculations}
+                    wpcSettings={wpcSettings}
+                    formatCurrency={formatCurrency}
+                    onBack={() => {
+                      setWpcActiveStep('input');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  />
+                </ErrorBoundary>
+              </div>
+            </>
+          ) : (
+            <>
+              {activeMainTab === 'input' && (
+                <motion.div 
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="bg-white rounded-3xl border-2 border-slate-200 border-r-8 border-r-[#0F172A] p-8 mb-8 print:hidden overflow-hidden relative shadow-sm"
+                >
+                  <h2 className="text-2xl font-display font-black text-[#0F172A] mb-3 flex items-center gap-3">
+                    <Calculator className="text-[#0F172A]" size={26} />
+                    بوابة المكاوي هوم للتسعير التفاعلي (UPVC)
+                  </h2>
+                  <p className="text-slate-500 leading-relaxed text-base max-w-3xl">
+                    أدخل مقاسات الفتحات لديك (العرض والارتفاع بالسنتيمتر)، ثم اختر نوع القطاع والإضافات التي ترغب بها لكل بند. سيقوم النظام تلقائياً بحساب المساحات (المتر المربع) وعرض التكلفة الإجمالية بدقة وبشفافية تامة.
                   </p>
-                </div>
-              ) : (
-                <AnimatePresence initial={false}>
-                  {calculations.itemsCalculated.map((item, index) => (
-                    <ItemCard 
-                      key={item.id}
-                      item={item}
-                      index={index}
-                      updateItem={updateItem}
-                      removeItem={removeItem}
-                      toggleAddon={toggleAddon}
-                      formatCurrency={formatCurrency}
-                      profiles={profiles}
-                      addons={addons}
-                      isCollapsed={Boolean(collapsedItemIds[item.id])}
-                      onToggleCollapse={toggleItemCollapse}
-                    />
-                  ))}
-                </AnimatePresence>
+                </motion.div>
               )}
-            </div>
 
-            <div className="mt-10 flex justify-center print:hidden">
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={addNewItem}
-                className="hidden md:flex items-center gap-3 bg-[#0F172A] hover:bg-black text-white px-10 py-5 rounded-2xl font-black text-xl shadow-lg transition-all w-full md:w-auto justify-center cursor-pointer"
-              >
-                <Plus size={28} />
-                إضافة بند جديد (شباك / باب)
-              </motion.button>
-            </div>
+              <div className={activeMainTab === 'input' ? 'block' : 'hidden print:hidden'}>
+                <PricingTable profiles={profiles} addons={addons} />
 
-            <SummaryBox 
-              calculations={calculations}
-              customer={customer}
-              onChange={handleCustomerChange}
-              formatCurrency={formatCurrency}
-              handlePrint={handlePrint}
-            />
-          </div>
+                <CustomerForm 
+                  customer={customer} 
+                  onChange={handleCustomerChange} 
+                  savedCustomers={savedCustomers}
+                  onOpenCustomersModal={() => setPasswordTarget('customers')}
+                  onSaveCustomerToDirectory={handleSaveCustomerFromForm}
+                  onSelectCustomer={handleSelectCustomer}
+                  onNewQuote={handleNewQuote}
+                />
 
-          <div className={activeMainTab === 'quote' ? 'block' : 'hidden print:block'}>
-            <ErrorBoundary context="DetailedQuoteView" fallbackTitle="تعذر عرض معاينة عرض السعر">
-              <DetailedQuoteView 
-                customer={customer}
-                calculations={calculations}
-                formatCurrency={formatCurrency}
-                profiles={profiles}
-                addons={addons}
-                onBack={() => {
-                  setActiveMainTab('input');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              />
-            </ErrorBoundary>
-          </div>
+                {calculations.itemsCalculated.length > 0 && (
+                  <div className="flex items-center justify-between gap-3 mb-4 px-1 print:hidden">
+                    <div className="flex items-center gap-2.5">
+                      <span className="bg-[#0F172A] text-[#FACC15] text-xs font-black px-3 py-1.5 rounded-xl shadow-xs">
+                        {calculations.itemsCalculated.length} {calculations.itemsCalculated.length === 1 ? 'بند' : 'بنود'}
+                      </span>
+                      <h3 className="text-sm font-black text-[#0F172A]">قائمة بنود التسعير</h3>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {!allItemsCollapsed && (
+                        <button
+                          type="button"
+                          onClick={collapseAllItems}
+                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-[#0F172A] border border-slate-200 text-xs font-black flex items-center gap-1.5 shadow-2xs transition cursor-pointer active:scale-95"
+                        >
+                          <ChevronsUp size={15} />
+                          <span>تصغير الكل</span>
+                        </button>
+                      )}
+                      {someItemsCollapsed && (
+                        <button
+                          type="button"
+                          onClick={expandAllItems}
+                          className="px-3 py-1.5 rounded-xl bg-[#0F172A] hover:bg-black text-[#FACC15] text-xs font-black flex items-center gap-1.5 shadow-2xs transition cursor-pointer active:scale-95"
+                        >
+                          <ChevronsDown size={15} />
+                          <span>توسيع الكل</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
-          {activeMainTab === 'input' && (
-            <div className="print:hidden">
-              <Features />
-            </div>
+                <div className="space-y-6 print:hidden">
+                  {calculations.itemsCalculated.length === 0 ? (
+                    <div className="bg-white rounded-3xl border-2 border-dashed border-slate-300 p-10 text-center space-y-3 shadow-xs">
+                      <p className="text-lg font-black text-[#0F172A]">عرض السعر الحالي فارغ تماماً</p>
+                      <p className="text-sm font-bold text-slate-500 max-w-md mx-auto">
+                        تم تصفير جميع البنود والمساحات والخصومات. أدخل بيانات العميل بالأعلى ثم اضغط «إضافة بند جديد» لبدء الحساب.
+                      </p>
+                    </div>
+                  ) : (
+                    <AnimatePresence initial={false}>
+                      {calculations.itemsCalculated.map((item, index) => (
+                        <ItemCard 
+                          key={item.id}
+                          item={item}
+                          index={index}
+                          updateItem={updateItem}
+                          removeItem={removeItem}
+                          toggleAddon={toggleAddon}
+                          formatCurrency={formatCurrency}
+                          profiles={profiles}
+                          addons={addons}
+                          isCollapsed={Boolean(collapsedItemIds[item.id])}
+                          onToggleCollapse={toggleItemCollapse}
+                        />
+                      ))}
+                    </AnimatePresence>
+                  )}
+                </div>
+
+                <div className="mt-10 flex justify-center print:hidden">
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={addNewItem}
+                    className="hidden md:flex items-center gap-3 bg-[#0F172A] hover:bg-black text-white px-10 py-5 rounded-2xl font-black text-xl shadow-lg transition-all w-full md:w-auto justify-center cursor-pointer"
+                  >
+                    <Plus size={28} />
+                    إضافة بند جديد (شباك / باب)
+                  </motion.button>
+                </div>
+
+                <SummaryBox 
+                  calculations={calculations}
+                  customer={customer}
+                  onChange={handleCustomerChange}
+                  formatCurrency={formatCurrency}
+                  handlePrint={handlePrint}
+                />
+              </div>
+
+              <div className={activeMainTab === 'quote' ? 'block' : 'hidden print:block'}>
+                <ErrorBoundary context="DetailedQuoteView" fallbackTitle="تعذر عرض معاينة عرض السعر">
+                  <DetailedQuoteView 
+                    customer={customer}
+                    calculations={calculations}
+                    formatCurrency={formatCurrency}
+                    profiles={profiles}
+                    addons={addons}
+                    onBack={() => {
+                      setActiveMainTab('input');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                  />
+                </ErrorBoundary>
+              </div>
+
+              {activeMainTab === 'input' && (
+                <div className="print:hidden">
+                  <Features />
+                </div>
+              )}
+            </>
           )}
 
           <footer className="max-w-5xl mx-auto px-4 mt-20 text-center text-slate-400 text-sm print:hidden border-t border-slate-200/65 pt-10 pb-8 flex flex-col md:flex-row justify-between items-center gap-4">
@@ -1283,6 +2008,7 @@ export default function App() {
             onClose={() => setIsDevModalOpen(false)}
             profiles={profiles}
             addons={addons}
+            wpcSettings={wpcSettings}
             onSavePrices={handleSavePrices}
             onResetPrices={handleResetPrices}
             isOnline={syncStatus.isOnline}
@@ -1297,7 +2023,10 @@ export default function App() {
             onClose={() => setIsSavedQuotesModalOpen(false)}
             savedQuotes={savedQuotes}
             onSaveCurrent={handleSaveCurrentQuote}
-            onLoadQuote={handleLoadQuote}
+            onLoadQuote={(q) => {
+              setActiveSystem('upvc');
+              handleLoadQuote(q);
+            }}
             onDeleteQuote={handleDeleteQuote}
             currentCustomerName={customer.name}
             formatCurrency={formatCurrency}
@@ -1305,25 +2034,41 @@ export default function App() {
             isOnline={syncStatus.isOnline}
             queuedEntityIds={syncStatus.queuedEntityIds}
             onNewQuote={handleNewQuote}
+            activeSystem={activeSystem}
+            wpcSavedQuotes={savedWpcQuotes}
+            onSaveCurrentWpc={handleSaveCurrentWpcQuote}
+            onLoadWpcQuote={handleLoadWpcQuote}
+            onDeleteWpcQuote={handleDeleteWpcQuote}
+            currentWpcCustomerName={wpcCustomer.name}
+            onNewWpcQuote={handleNewWpcQuote}
           />
         )}
       </AnimatePresence>
 
       <AnimatePresence>
-        {isNewQuoteModalOpen && (
+        {newQuoteModalTarget && (
           <NewQuoteConfirmModal
-            isOpen={isNewQuoteModalOpen}
-            currentQuoteNumber={customer.quoteNumber}
-            currentCustomerName={customer.name}
-            itemsCount={items.length}
+            isOpen={Boolean(newQuoteModalTarget)}
+            currentQuoteNumber={newQuoteModalTarget === 'wpc' ? wpcCustomer.quoteNumber : customer.quoteNumber}
+            currentCustomerName={newQuoteModalTarget === 'wpc' ? wpcCustomer.name : customer.name}
+            itemsCount={newQuoteModalTarget === 'wpc' ? wpcDoors.length : items.length}
             onSaveAndNew={() => {
-              handleSaveQuoteAuto();
-              executeNewQuote();
+              if (newQuoteModalTarget === 'wpc') {
+                handleSaveWpcQuoteAuto();
+                executeNewWpcQuote();
+              } else {
+                handleSaveQuoteAuto();
+                executeNewQuote();
+              }
             }}
             onDiscardAndNew={() => {
-              executeNewQuote();
+              if (newQuoteModalTarget === 'wpc') {
+                executeNewWpcQuote();
+              } else {
+                executeNewQuote();
+              }
             }}
-            onCancel={() => setIsNewQuoteModalOpen(false)}
+            onCancel={() => setNewQuoteModalTarget(null)}
           />
         )}
       </AnimatePresence>
@@ -1348,7 +2093,7 @@ export default function App() {
             isOpen={isCustomersModalOpen}
             onClose={() => setIsCustomersModalOpen(false)}
             customers={savedCustomers}
-            onSelectCustomer={handleSelectCustomer}
+            onSelectCustomer={activeSystem === 'wpc' ? handleSelectWpcCustomer : handleSelectCustomer}
             onSaveCustomer={handleSaveCustomer}
             onDeleteCustomer={handleDeleteCustomer}
             onRefresh={fetchCustomersFromAllSources}
@@ -1377,7 +2122,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {activeMainTab === 'input' && (
+      {(activeSystem === 'upvc' ? activeMainTab : wpcActiveStep) === 'input' && (
         <AiMekawyChat
           isOnline={syncStatus.isOnline}
           profiles={profiles}

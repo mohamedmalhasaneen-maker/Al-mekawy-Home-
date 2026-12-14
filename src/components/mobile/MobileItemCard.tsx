@@ -455,6 +455,78 @@ export const MobileItemCard: React.FC<MobileItemCardProps> = ({
           </div>
         )}
 
+        {/* Extractor Fan options ONLY when opening is قلاب */}
+        {item.opening === 'قلاب' && (
+          <div className="bg-slate-50 border border-slate-200/90 p-2.5 rounded-xl space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-black text-[#0F172A]">وجود الشفاط:</span>
+              <div className="grid grid-cols-2 gap-1.5 flex-1 max-w-[190px]">
+                <button
+                  type="button"
+                  onClick={() => updateItem(item.id, 'extractorPresence', 'with')}
+                  className={`py-1.5 px-2.5 rounded-lg text-xs font-black transition cursor-pointer ${
+                    item.extractorPresence === 'with'
+                      ? 'bg-[#0F172A] text-[#FACC15] shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200'
+                  }`}
+                >
+                  مع
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateItem(item.id, 'extractorPresence', 'without')}
+                  className={`py-1.5 px-2.5 rounded-lg text-xs font-black transition cursor-pointer ${
+                    item.extractorPresence === 'without'
+                      ? 'bg-[#0F172A] text-[#FACC15] shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200'
+                  }`}
+                >
+                  بدون
+                </button>
+              </div>
+            </div>
+
+            {item.extractorPresence === 'with' && (
+              <div className="pt-2 border-t border-slate-200/80 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-[#0F172A]">
+                    مكان الشفاط <span className="text-red-500">*</span>
+                  </span>
+                  {!item.extractorLocation && (
+                    <span className="text-[10px] font-black text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md">
+                      مطلوب
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => updateItem(item.id, 'extractorLocation', 'glass')}
+                    className={`py-1.5 px-2.5 rounded-lg text-xs font-black transition cursor-pointer ${
+                      item.extractorLocation === 'glass'
+                        ? 'bg-[#FACC15] text-[#0F172A] shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    في الزجاج
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateItem(item.id, 'extractorLocation', 'profile')}
+                    className={`py-1.5 px-2.5 rounded-lg text-xs font-black transition cursor-pointer ${
+                      item.extractorLocation === 'profile'
+                        ? 'bg-[#FACC15] text-[#0F172A] shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    في القطاع
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Inner Type Selector Pills (Glass vs Panel) */}
         <div>
           <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">

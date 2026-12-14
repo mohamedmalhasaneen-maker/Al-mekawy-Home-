@@ -427,6 +427,19 @@ function measureQuoteAutoFit(params: {
       box.appendChild(hingeEl);
     }
 
+    let extractorEl: HTMLDivElement | null = null;
+    if (item.opening === 'قلاب' && item.extractorPresence) {
+      extractorEl = document.createElement('div');
+      extractorEl.style.cssText = 'font-weight:700;overflow-wrap:anywhere;word-break:break-word;margin:0;padding:0;';
+      if (item.extractorPresence === 'with') {
+        const locLabel = item.extractorLocation === 'glass' ? 'في الزجاج' : item.extractorLocation === 'profile' ? 'في القطاع' : 'غير محدد';
+        extractorEl.textContent = `وجود الشفاط: مع · مكان الشفاط: ${locLabel}`;
+      } else {
+        extractorEl.textContent = 'وجود الشفاط: بدون';
+      }
+      box.appendChild(extractorEl);
+    }
+
     let profileFit: CellFitStyle | null = null;
     for (let s = 0; s < profileSteps.length; s++) {
       const fPx = profileSteps[s];
@@ -450,6 +463,10 @@ function measureQuoteAutoFit(params: {
       if (hingeEl) {
         hingeEl.style.fontSize = `${subPx}px`;
         hingeEl.style.lineHeight = String(subLH);
+      }
+      if (extractorEl) {
+        extractorEl.style.fontSize = `${subPx}px`;
+        extractorEl.style.lineHeight = String(subLH);
       }
 
       if (box.scrollHeight <= safeCellHeightPx && box.scrollWidth <= PROFILE_BOX_WIDTH_PX + 1) {
@@ -1489,7 +1506,19 @@ export default function DetailedQuoteView({
         const qty = item.quantity || 1;
         const addonsList = item.addons.map(addonId => addons[addonId]?.name || addonId).join('، ');
         const addonsStr = addonsList ? ` (إضافات: ${addonsList})` : '';
-        return `[${idx + 1}] ${item.title} (${typeLabel})\nالمقاس: ${item.width} × ${item.height} سم | المساحة: ${item.area.toFixed(2)} م²\nالقطاع: ${profiles[item.profile]?.name || item.profile} | ${item.glassType}${addonsStr}\nالعدد: ${qty} | الإجمالي: ${formatCurrency(item.itemTotal)}`;
+        const extractorStr =
+          item.opening === 'قلاب' && item.extractorPresence
+            ? item.extractorPresence === 'with'
+              ? ` | وجود الشفاط: مع (مكان الشفاط: ${
+                  item.extractorLocation === 'glass'
+                    ? 'في الزجاج'
+                    : item.extractorLocation === 'profile'
+                    ? 'في القطاع'
+                    : 'غير محدد'
+                })`
+              : ' | وجود الشفاط: بدون'
+            : '';
+        return `[${idx + 1}] ${item.title} (${typeLabel})\nالمقاس: ${item.width} × ${item.height} سم | المساحة: ${item.area.toFixed(2)} م²\nالقطاع: ${profiles[item.profile]?.name || item.profile} | ${item.glassType}${extractorStr}${addonsStr}\nالعدد: ${qty} | الإجمالي: ${formatCurrency(item.itemTotal)}`;
       })
       .join('\n\n');
 
@@ -2391,6 +2420,27 @@ ${discountStr}${notesStr}صافي القيمة النهائية: ${formatCurrenc
                                   }}
                                 >
                                   {item.hingePanes || 'ضلفة'}
+                                </div>
+                              )}
+                              {item.opening === 'قلاب' && item.extractorPresence && (
+                                <div
+                                  className="text-[#0F172A] font-bold"
+                                  style={{
+                                    fontSize: `${profileFit.secondaryFontSizePx}px`,
+                                    lineHeight: profileFit.secondaryLineHeight,
+                                    overflowWrap: 'anywhere',
+                                    wordBreak: 'break-word'
+                                  }}
+                                >
+                                  {item.extractorPresence === 'with'
+                                    ? `وجود الشفاط: مع · مكان الشفاط: ${
+                                        item.extractorLocation === 'glass'
+                                          ? 'في الزجاج'
+                                          : item.extractorLocation === 'profile'
+                                          ? 'في القطاع'
+                                          : 'غير محدد'
+                                      }`
+                                    : 'وجود الشفاط: بدون'}
                                 </div>
                               )}
                             </div>

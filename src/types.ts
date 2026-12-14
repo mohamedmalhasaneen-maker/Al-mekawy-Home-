@@ -48,6 +48,8 @@ export interface QuoteItem {
   innerType?: 'glass' | 'panel' | 'panel_glass';
   glassType: string;
   hingePanes?: string;
+  extractorPresence?: 'with' | 'without';
+  extractorLocation?: 'glass' | 'profile';
   addons: string[];
   quantity?: number;
   fixedPrice?: number;
@@ -86,3 +88,80 @@ export interface CalculationResult {
   totalArea: number;
   totalPrice: number;
 }
+
+export type QuoteSystemType = 'upvc' | 'wpc';
+
+export type WpcStandardSizeId = '70x215' | '80x215' | '90x215';
+export type WpcSizeType = WpcStandardSizeId | 'custom';
+export type WpcPackageType = 'full' | 'basic';
+export type WpcAddonId =
+  | 'accessories'
+  | 'engraving'
+  | 'printing'
+  | 'customSize'
+  | 'singleCladding'
+  | 'doubleCladding';
+
+export interface WpcStandardSizeOption {
+  id: WpcStandardSizeId;
+  label: string;
+  width: number;
+  height: number;
+  extraPrice: number;
+}
+
+export interface WpcPackageOption {
+  id: WpcPackageType;
+  name: string;
+  description: string;
+  price: number;
+}
+
+export interface WpcAddonOption {
+  id: WpcAddonId;
+  name: string;
+  price: number;
+}
+
+export interface WpcSettings {
+  standardSizes: Record<WpcStandardSizeId, WpcStandardSizeOption>;
+  packages: Record<WpcPackageType, WpcPackageOption>;
+  addons: Record<WpcAddonId, WpcAddonOption>;
+}
+
+export interface WpcDoorItem {
+  id: number;
+  title: string;
+  sizeType: WpcSizeType;
+  customWidth?: number;
+  customHeight?: number;
+  packageType: WpcPackageType;
+  addons: WpcAddonId[];
+  quantity: number;
+}
+
+export interface CalculatedWpcDoor extends WpcDoorItem {
+  sizeLabel: string;
+  basePrice: number;
+  sizeExtraPrice: number;
+  addonsTotal: number;
+  unitTotal: number;
+  lineTotal: number;
+}
+
+export interface WpcCalculationResult {
+  doorsCalculated: CalculatedWpcDoor[];
+  totalDoorsCount: number;
+  totalPrice: number;
+}
+
+export interface SavedWpcQuote {
+  id: string;
+  quoteNumber: string;
+  name: string;
+  customer: CustomerInfo;
+  doors: WpcDoorItem[];
+  date: string;
+  totalPrice: number;
+}
+

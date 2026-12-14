@@ -370,6 +370,79 @@ const ItemCard: React.FC<Props> = ({
                 </select>
               </div>
             )}
+
+            {item.opening === 'قلاب' && (
+              <div className="col-span-2 bg-slate-50 border-2 border-slate-200/80 rounded-2xl p-3 space-y-2.5">
+                <div>
+                  <label className="block text-xs font-extrabold text-[#0F172A] mb-1.5">
+                    وجود الشفاط
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 bg-white p-1 rounded-xl border border-slate-200 print:hidden">
+                    <button
+                      type="button"
+                      onClick={() => updateItem(item.id, 'extractorPresence', 'with')}
+                      className={`py-2 px-3 rounded-lg font-black text-xs transition-all cursor-pointer ${
+                        item.extractorPresence === 'with'
+                          ? 'bg-[#0F172A] text-[#FACC15] shadow-sm'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                      }`}
+                    >
+                      مع
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateItem(item.id, 'extractorPresence', 'without')}
+                      className={`py-2 px-3 rounded-lg font-black text-xs transition-all cursor-pointer ${
+                        item.extractorPresence === 'without'
+                          ? 'bg-[#0F172A] text-[#FACC15] shadow-sm'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                      }`}
+                    >
+                      بدون
+                    </button>
+                  </div>
+                </div>
+
+                {item.extractorPresence === 'with' && (
+                  <div className="pt-2 border-t border-slate-200/80">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-extrabold text-[#0F172A]">
+                        مكان الشفاط <span className="text-red-500">*</span>
+                      </label>
+                      {!item.extractorLocation && (
+                        <span className="text-[10px] font-black text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md">
+                          مطلوب اختيار المكان
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 bg-white p-1 rounded-xl border border-slate-200 print:hidden">
+                      <button
+                        type="button"
+                        onClick={() => updateItem(item.id, 'extractorLocation', 'glass')}
+                        className={`py-2 px-3 rounded-lg font-black text-xs transition-all cursor-pointer ${
+                          item.extractorLocation === 'glass'
+                            ? 'bg-[#FACC15] text-[#0F172A] shadow-sm'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                        }`}
+                      >
+                        في الزجاج
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateItem(item.id, 'extractorLocation', 'profile')}
+                        className={`py-2 px-3 rounded-lg font-black text-xs transition-all cursor-pointer ${
+                          item.extractorLocation === 'profile'
+                            ? 'bg-[#FACC15] text-[#0F172A] shadow-sm'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-[#0F172A]'
+                        }`}
+                      >
+                        في القطاع
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

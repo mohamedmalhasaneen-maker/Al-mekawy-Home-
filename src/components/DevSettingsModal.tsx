@@ -5,15 +5,17 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Lock, ShieldAlert, Check, Coins, RefreshCw, Layers, Sliders, WifiOff } from 'lucide-react';
-import { Profile, Addon } from '../types';
+import { X, Lock, ShieldAlert, Check, Coins, RefreshCw, Layers, Sliders, WifiOff, DoorClosed } from 'lucide-react';
+import { Profile, Addon, WpcSettings, WpcStandardSizeId, WpcPackageType, WpcAddonId } from '../types';
+import { DEFAULT_WPC_SETTINGS } from '../constants';
 
 interface DevSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   profiles: Record<string, Profile>;
   addons: Record<string, Addon>;
-  onSavePrices: (updatedProfiles: Record<string, Profile>, updatedAddons: Record<string, Addon>) => void;
+  wpcSettings?: WpcSettings;
+  onSavePrices: (updatedProfiles: Record<string, Profile>, updatedAddons: Record<string, Addon>, updatedWpc?: WpcSettings) => void;
   onResetPrices: () => void;
   isOnline?: boolean;
 }
@@ -23,6 +25,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
   onClose,
   profiles,
   addons,
+  wpcSettings = DEFAULT_WPC_SETTINGS,
   onSavePrices,
   onResetPrices,
   isOnline = true,
@@ -32,10 +35,11 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [noticeMsg, setNoticeMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
-  const [activeTab, setActiveTab] = useState<'profiles' | 'addons'>('profiles');
+  const [activeTab, setActiveTab] = useState<'profiles' | 'addons' | 'wpc'>('profiles');
 
   const [tempProfiles, setTempProfiles] = useState<Record<string, Profile>>({});
   const [tempAddons, setTempAddons] = useState<Record<string, Addon>>({});
+  const [tempWpc, setTempWpc] = useState<WpcSettings>(DEFAULT_WPC_SETTINGS);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   // Sync temporary state with actual active prices
@@ -43,6 +47,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
     if (isOpen) {
       setTempProfiles(JSON.parse(JSON.stringify(profiles)));
       setTempAddons(JSON.parse(JSON.stringify(addons)));
+      setTempWpc(JSON.parse(JSON.stringify(wpcSettings || DEFAULT_WPC_SETTINGS)));
       setIsAuthorized(false); // Always prompt for password on opening
       setPassword('');
       setErrorMsg('');
@@ -51,7 +56,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
       setSaveSuccess(false);
       localStorage.removeItem('almekawy_dev_authorized');
     }
-  }, [isOpen, profiles, addons]);
+  }, [isOpen, profiles, addons, wpcSettings]);
 
   const handlePasswordSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,7 +108,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
       setNoticeMsg('لا يمكن اعتماد تعديلات الأسعار الإدارية في وضع عدم الاتصال.');
       return;
     }
-    onSavePrices(tempProfiles, tempAddons);
+    onSavePrices(tempProfiles, tempAddons, tempWpc);
     setSaveSuccess(true);
     setNoticeMsg('تم حفظ الأسعار بنجاح!');
     setTimeout(() => {
@@ -183,18 +188,18 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                 <div className="space-y-2">
                   <h3 className="text-lg font-black text-[#0F172A]">مطلوب كلمة المرور للمشرف</h3>
                   <p className="text-xs text-slate-500 font-bold leading-normal">
-                    هذه المنطقة مخصصة لإدارة أسعار القطاعات ومصنع المكاوي هوم. يرجى إدخال الرمز المكون من 6 أرقام.
+                    هذه المنطقة مخصصة لإدارة أسعار القطاعات ومصنع المكاوي هوم. يرجى إدخال كلمة المرور للمتابعة.
                   </p>
                 </div>
 
                 <div className="w-full space-y-3">
                   <input
                     type="password"
-                    maxLength={6}
-                    pattern="[0-9]*"
-                    inputMode="numeric"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorMsg) setErrorMsg('');
+                    }}
                     placeholder="••••••"
                     className="w-full text-center p-3.5 bg-white border-2 border-slate-200 focus:border-[#0F172A] focus:ring-2 focus:ring-[#FACC15] rounded-xl outline-none transition-all font-black text-2xl tracking-widest text-[#0F172A]"
                     autoFocus
@@ -214,7 +219,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
 
                 <button
                   type="submit"
-                  disabled={password.length < 6}
+                  disabled={!password}
                   className="w-full py-3 px-6 bg-[#0F172A] hover:bg-black disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-black rounded-xl transition shadow-md hover:shadow-lg text-sm cursor-pointer"
                 >
                   تأكيد ودخول
@@ -247,34 +252,49 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                 </div>
 
                 {/* Tabs */}
-                <div className="flex border-b-2 border-slate-200">
+                <div className="flex border-b-2 border-slate-200 gap-1">
                   <button
+                    type="button"
                     onClick={() => setActiveTab('profiles')}
-                    className={`flex-1 py-3 text-center font-black text-sm transition-all border-b-4 flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`flex-1 py-3 px-2 text-center font-black text-xs sm:text-sm transition-all border-b-4 flex items-center justify-center gap-1.5 cursor-pointer ${
                       activeTab === 'profiles'
                         ? 'border-[#0F172A] text-[#0F172A] bg-white rounded-t-xl'
                         : 'border-transparent text-slate-500 hover:text-[#0F172A]'
                     }`}
                   >
-                    <Layers size={16} />
-                    <span>أسعار القطاعات والبروفايلات</span>
+                    <Layers size={15} />
+                    <span>قطاعات UPVC</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => setActiveTab('addons')}
-                    className={`flex-1 py-3 text-center font-black text-sm transition-all border-b-4 flex items-center justify-center gap-2 cursor-pointer ${
+                    className={`flex-1 py-3 px-2 text-center font-black text-xs sm:text-sm transition-all border-b-4 flex items-center justify-center gap-1.5 cursor-pointer ${
                       activeTab === 'addons'
                         ? 'border-[#0F172A] text-[#0F172A] bg-white rounded-t-xl'
                         : 'border-transparent text-slate-500 hover:text-[#0F172A]'
                     }`}
                   >
-                    <Sliders size={16} />
-                    <span>أسعار الخيارات والإضافات</span>
+                    <Sliders size={15} />
+                    <span>إضافات UPVC</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('wpc')}
+                    className={`flex-1 py-3 px-2 text-center font-black text-xs sm:text-sm transition-all border-b-4 flex items-center justify-center gap-1.5 cursor-pointer ${
+                      activeTab === 'wpc'
+                        ? 'border-[#FACC15] text-[#0F172A] bg-white rounded-t-xl'
+                        : 'border-transparent text-slate-500 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    <DoorClosed size={15} />
+                    <span>أسعار أبواب WPC</span>
                   </button>
                 </div>
 
                 {/* Form fields */}
                 <div className="space-y-6">
-                  {/* Add New Custom Item Box */}
+                  {/* Add New Custom Item Box (UPVC only) */}
+                  {activeTab !== 'wpc' && (
                   <div className="bg-amber-50/80 border-2 border-amber-200/70 p-4 rounded-2xl space-y-3">
                     <h4 className="text-xs font-black text-amber-900 flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-amber-500"></span>
@@ -342,6 +362,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                       </div>
                     </div>
                   </div>
+                  )}
 
                   {activeTab === 'profiles' ? (
                     <div className="space-y-3">
@@ -380,7 +401,7 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                         </div>
                       ))}
                     </div>
-                  ) : (
+                  ) : activeTab === 'addons' ? (
                     <div className="space-y-3">
                       <p className="text-xs text-slate-400 font-bold mb-1">قم بتعديل تسعير الخيارات الإضافية المتنوعة لكل متر مربع أو لكل قطعة:</p>
                       {(Object.values(tempAddons) as Addon[])
@@ -425,6 +446,157 @@ export const DevSettingsModal: React.FC<DevSettingsModalProps> = ({
                             </div>
                           </div>
                         ))}
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      <p className="text-xs text-slate-500 font-bold">
+                        إعدادات تسعير قسم أبواب WPC المستقل (تُحفظ وتنعكس فورًا على الحسابات والمعاينة وملف PDF):
+                      </p>
+
+                      {/* 1. Standard Sizes */}
+                      <div className="space-y-2.5">
+                        <h4 className="text-xs font-black text-[#0F172A] uppercase tracking-wider border-b border-slate-200 pb-1.5">
+                          المقاسات القياسية لأبواب WPC (وتسعيرها الإضافي إن وجد)
+                        </h4>
+                        {(Object.keys(tempWpc.standardSizes) as WpcStandardSizeId[]).map((sizeId) => {
+                          const s = tempWpc.standardSizes[sizeId];
+                          return (
+                            <div key={sizeId} className="p-3.5 bg-white rounded-2xl border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={s.width}
+                                  onChange={(e) => {
+                                    const w = Math.max(1, Number(e.target.value) || 0);
+                                    setTempWpc(prev => ({
+                                      ...prev,
+                                      standardSizes: {
+                                        ...prev.standardSizes,
+                                        [sizeId]: { ...s, width: w, label: `${w} × ${s.height} سم` },
+                                      },
+                                    }));
+                                  }}
+                                  className="w-20 p-2 text-center bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs"
+                                />
+                                <span className="text-slate-400 font-black">×</span>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  value={s.height}
+                                  onChange={(e) => {
+                                    const h = Math.max(1, Number(e.target.value) || 0);
+                                    setTempWpc(prev => ({
+                                      ...prev,
+                                      standardSizes: {
+                                        ...prev.standardSizes,
+                                        [sizeId]: { ...s, height: h, label: `${s.width} × ${h} سم` },
+                                      },
+                                    }));
+                                  }}
+                                  className="w-20 p-2 text-center bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-xs"
+                                />
+                                <span className="text-xs font-bold text-slate-500">سم</span>
+                              </div>
+                              <div className="text-xs font-black text-slate-700">
+                                المعروض: <span className="text-[#0F172A]">{s.label}</span>
+                              </div>
+                              <div className="flex items-center gap-2 justify-end">
+                                <span className="text-[11px] font-bold text-slate-500">فرق سعر المقاس:</span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={s.extraPrice === 0 ? '' : s.extraPrice}
+                                  placeholder="0"
+                                  onChange={(e) => {
+                                    const extraPrice = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
+                                    setTempWpc(prev => ({
+                                      ...prev,
+                                      standardSizes: {
+                                        ...prev.standardSizes,
+                                        [sizeId]: { ...s, extraPrice },
+                                      },
+                                    }));
+                                  }}
+                                  className="w-24 p-2 text-left bg-slate-50 border-2 border-slate-200 rounded-xl font-mono font-bold text-xs"
+                                />
+                                <span className="text-xs text-slate-400 font-mono font-bold">ج.م</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* 2. Base Packages */}
+                      <div className="space-y-2.5">
+                        <h4 className="text-xs font-black text-[#0F172A] uppercase tracking-wider border-b border-slate-200 pb-1.5">
+                          الأسعار الأساسية (الباقات)
+                        </h4>
+                        {(Object.keys(tempWpc.packages) as WpcPackageType[]).map((pkgId) => {
+                          const pkg = tempWpc.packages[pkgId];
+                          return (
+                            <div key={pkgId} className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-white rounded-2xl border border-slate-200 gap-3">
+                              <div>
+                                <div className="font-black text-sm text-[#0F172A]">{pkg.name}</div>
+                                <div className="text-[11px] text-slate-500 font-bold">{pkg.description}</div>
+                              </div>
+                              <div className="flex items-center gap-2 self-start sm:self-auto">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={pkg.price === 0 ? '' : pkg.price}
+                                  onChange={(e) => {
+                                    const price = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
+                                    setTempWpc(prev => ({
+                                      ...prev,
+                                      packages: {
+                                        ...prev.packages,
+                                        [pkgId]: { ...pkg, price },
+                                      },
+                                    }));
+                                  }}
+                                  className="w-28 p-2 text-left bg-slate-50 border-2 border-slate-200 rounded-xl font-bold font-mono focus:border-[#0F172A] focus:bg-white outline-none"
+                                />
+                                <span className="text-xs text-slate-400 font-extrabold font-mono">ج.م</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* 3. WPC Addons */}
+                      <div className="space-y-2.5">
+                        <h4 className="text-xs font-black text-[#0F172A] uppercase tracking-wider border-b border-slate-200 pb-1.5">
+                          الإضافات الاختيارية لأبواب WPC (بما فيها قيمة المقاس الخاص)
+                        </h4>
+                        {(Object.keys(tempWpc.addons) as WpcAddonId[]).map((addonId) => {
+                          const ad = tempWpc.addons[addonId];
+                          return (
+                            <div key={addonId} className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-white rounded-2xl border border-slate-200 gap-3">
+                              <span className="font-black text-sm text-slate-800">{ad.name}</span>
+                              <div className="flex items-center gap-2 self-start sm:self-auto">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={ad.price === 0 ? '' : ad.price}
+                                  onChange={(e) => {
+                                    const price = e.target.value === '' ? 0 : Math.max(0, Number(e.target.value));
+                                    setTempWpc(prev => ({
+                                      ...prev,
+                                      addons: {
+                                        ...prev.addons,
+                                        [addonId]: { ...ad, price },
+                                      },
+                                    }));
+                                  }}
+                                  className="w-28 p-2 text-left bg-slate-50 border-2 border-slate-200 rounded-xl font-bold font-mono focus:border-[#0F172A] focus:bg-white outline-none"
+                                />
+                                <span className="text-xs text-slate-400 font-extrabold font-mono">ج.م</span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>
